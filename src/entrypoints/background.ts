@@ -1,6 +1,12 @@
 import { AbortedError, SafeUserError, sanitizeErrorForPage, throwIfAborted } from '@/lib/http';
 import { t } from '@/lib/i18n';
-import { fetchProviderModels, streamChatCompletion, testProviderConnection } from '@/lib/llm/client';
+import {
+  fetchProviderModels,
+  resolveDefaultTemperature,
+  resolveEffectiveTemperature,
+  streamChatCompletion,
+  testProviderConnection,
+} from '@/lib/llm/client';
 import {
   EXTENSION_PAGE_REQUESTS,
   OPTIONS_ONLY_REQUESTS,
@@ -294,14 +300,18 @@ const translationRouter = createTranslationRouter({
       targetLang: TargetLanguage,
       scene?: TranslationScene,
       glossary?: GlossaryEntry[],
-    ) =>
-      [
+    ) => {
+      const temp = resolveEffectiveTemperature(profile, 'translate');
+      const parts = [
         getBatchPromptFingerprint(targetLang, scene, glossary),
         profile.apiFormat ?? 'openai',
         profile.baseUrl.trim().replace(/\/+$/, ''),
         profile.model.trim(),
         targetLang,
-      ].join('|'),
+      ];
+      if (temp !== 0.2) parts.push(`t=${temp}`);
+      return parts.join('|');
+    },
   },
   freeEngines: {
     microsoft: freeEngines.createBatchTranslator('microsoft'),
@@ -625,7 +635,10 @@ export default defineBackground(() => {
             await streamChatCompletion({
               profile: llmProfile,
               messages,
-              temperature: mode === 'explain' ? 0.3 : 0.2,
+              temperature: resolveDefaultTemperature(
+                llmProfile,
+                mode === 'explain' ? 'explain' : 'translate',
+              ),
               signal,
               onUsage(u) {
                 globalUsageStore.record({
