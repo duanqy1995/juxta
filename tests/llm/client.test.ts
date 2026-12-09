@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchProviderModels, streamChatCompletion } from '@/lib/llm/client';
+import {
+  fetchProviderModels,
+  resolveDefaultTemperature,
+  resolveEffectiveTemperature,
+  streamChatCompletion,
+} from '@/lib/llm/client';
 import {
   assertSafeKeyTransport,
   buildAnthropicMessagesUrl,
@@ -397,5 +402,98 @@ describe('streamChatCompletion retries', () => {
       inputPricePerMillion: 0.27,
       outputPricePerMillion: 1.1,
     });
+  });
+
+  it('uses DeepSeek official translation temperature (1.3) while keeping other models conservative and respecting extraBody', async () => {
+    const deepseekOfficial: ProviderProfile = {
+      id: 'ds',
+      name: 'DeepSeek',
+      baseUrl: 'https://api.deepseek.com/v1',
+      apiKey: 'sk-test',
+      model: 'deepseek-chat',
+    };
+    const deepseekOpenRouter: ProviderProfile = {
+      id: 'or-ds',
+      name: 'OpenRouter',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk-or-test',
+      model: 'deepseek/deepseek-v3.2',
+    };
+    const deepseekReasoner: ProviderProfile = {
+      id: 'ds-r1',
+      name: 'DeepSeek R1',
+      baseUrl: 'https://api.deepseek.com/v1',
+      apiKey: 'sk-test',
+      model: 'deepseek-reasoner',
+    };
+    const claudeProfile: ProviderProfile = {
+      id: 'claude',
+      name: 'Claude',
+      apiFormat: 'anthropic',
+      baseUrl: 'https://api.anthropic.com/v1',
+      apiKey: 'sk-ant-test',
+      model: 'claude-haiku-4-5',
+    };
+    const customTempProfile: ProviderProfile = {
+      ...deepseekOfficial,
+      extraBody: { temperature: 0.7 },
+    };
+    const geminiCustomTemp: ProviderProfile = {
+      id: 'gem',
+      name: 'Gemini',
+      apiFormat: 'gemini',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+      apiKey: 'gem-test',
+      model: 'gemini-2.5-flash',
+      extraBody: { generationConfig: { temperature: 0.6 } },
+    };
+
+    expect(resolveDefaultTemperature(deepseekOfficial, 'translate')).toBe(1.3);
+    expect(resolveDefaultTemperature(deepseekOfficial, 'explain')).toBe(1.3);
+    expect(resolveDefaultTemperature(deepseekOpenRouter, 'translate')).toBe(1.3);
+    expect(resolveDefaultTemperature(deepseekReasoner, 'translate')).toBe(0.2);
+    expect(resolveDefaultTemperature(claudeProfile, 'translate')).toBe(0.2);
+    expect(resolveDefaultTemperature(claudeProfile, 'explain')).toBe(0.3);
+    expect(resolveEffectiveTemperature(customTempProfile, 'translate')).toBe(0.7);
+    expect(resolveEffectiveTemperature(geminiCustomTemp, 'translate')).toBe(0.6);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ choices: [{ message: { content: '译文A' } }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ choices: [{ message: { content: '译文B' } }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await streamChatCompletion({
+      profile: deepseekOfficial,
+      messages: [{ role: 'user', content: 'Translate this.' }],
+      onDelta: () => {},
+    });
+    await streamChatCompletion({
+      profile: customTempProfile,
+      messages: [{ role: 'user', content: 'Translate this.' }],
+      onDelta: () => {},
+    });
+
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    const secondBody = JSON.parse(String(fetchMock.mock.calls[1][1].body));
+    expect(firstBody.temperature).toBe(1.3);
+    expect(secondBody.temperature).toBe(0.7);
+
+    const gemBody = protocolFor(geminiCustomTemp).buildBody(
+      geminiCustomTemp,
+      [{ role: 'user', content: 'hi' }],
+      { stream: true, temperature: 0.2 },
+    );
+    expect((gemBody.generationConfig as Record<string, unknown>).temperature).toBe(0.6);
   });
 });

@@ -35,6 +35,50 @@ export type { ChatMessage } from '@/lib/llm/protocols';
 const MAX_STREAM_DURATION_MS = 180_000;
 const MAX_RESPONSE_CHARS = 1_000_000;
 
+/**
+ * Detect DeepSeek non-reasoning chat models (official API or OpenRouter/custom gateways).
+ * DeepSeek's parameter guide recommends temperature=1.3 for Translation & General Conversation,
+ * whereas reasoning models (`deepseek-reasoner` / `r1`) ignore or reject sampling params.
+ */
+export function isDeepSeekChatProfile(profile: ProviderProfile): boolean {
+  if ((profile.apiFormat ?? 'openai') !== 'openai') return false;
+  const model = profile.model.trim();
+  if (/reasoner|\br1(?:$|[-_.:\s/])/i.test(model)) return false;
+  if (/deepseek/i.test(model)) return true;
+  try {
+    const host = new URL(profile.baseUrl.trim()).hostname.toLowerCase();
+    return host === 'api.deepseek.com' || host.endsWith('.deepseek.com');
+  } catch {
+    return false;
+  }
+}
+
+export function resolveDefaultTemperature(
+  profile: ProviderProfile,
+  purpose: 'translate' | 'explain' = 'translate',
+): number {
+  if (isDeepSeekChatProfile(profile)) return 1.3;
+  return purpose === 'explain' ? 0.3 : 0.2;
+}
+
+export function resolveEffectiveTemperature(
+  profile: ProviderProfile,
+  purpose: 'translate' | 'explain' = 'translate',
+): number {
+  const extra = profile.extraBody;
+  if (extra && typeof extra === 'object') {
+    const raw =
+      profile.apiFormat === 'gemini' &&
+      extra.generationConfig &&
+      typeof extra.generationConfig === 'object' &&
+      !Array.isArray(extra.generationConfig)
+        ? (extra.generationConfig as Record<string, unknown>).temperature
+        : extra.temperature;
+    if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  }
+  return resolveDefaultTemperature(profile, purpose);
+}
+
 export interface StreamCompletionOptions {
   profile: ProviderProfile;
   messages: ChatMessage[];
@@ -105,7 +149,7 @@ async function streamOnce(
   const {
     profile,
     messages,
-    temperature = 0.2,
+    temperature = resolveDefaultTemperature(profile, 'translate'),
     idleTimeoutMs = 45_000,
     maxDurationMs = MAX_STREAM_DURATION_MS,
     signal,

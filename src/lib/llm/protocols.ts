@@ -111,8 +111,12 @@ const openai: ProtocolAdapter = {
       stream: options.stream,
     };
     if (!options.omitSamplingParams) {
-      if (options.temperature !== undefined) body.temperature = options.temperature;
-      if (options.maxTokens !== undefined) body.max_tokens = options.maxTokens;
+      if (options.temperature !== undefined && body.temperature === undefined) {
+        body.temperature = options.temperature;
+      }
+      if (options.maxTokens !== undefined && body.max_tokens === undefined) {
+        body.max_tokens = options.maxTokens;
+      }
     }
     return body;
   },
@@ -166,7 +170,11 @@ const anthropic: ProtocolAdapter = {
       stream: options.stream,
     };
     if (system) body.system = system;
-    if (!options.omitSamplingParams && options.temperature !== undefined) {
+    if (
+      !options.omitSamplingParams &&
+      options.temperature !== undefined &&
+      body.temperature === undefined
+    ) {
       body.temperature = options.temperature;
     }
     return body;
@@ -225,8 +233,12 @@ const gemini: ProtocolAdapter = {
       }
     }
     if (!options.omitSamplingParams) {
-      if (options.temperature !== undefined) generationConfig.temperature = options.temperature;
-      if (options.maxTokens !== undefined) generationConfig.maxOutputTokens = options.maxTokens;
+      if (options.temperature !== undefined && generationConfig.temperature === undefined) {
+        generationConfig.temperature = options.temperature;
+      }
+      if (options.maxTokens !== undefined && generationConfig.maxOutputTokens === undefined) {
+        generationConfig.maxOutputTokens = options.maxTokens;
+      }
     }
     if (Object.keys(generationConfig).length > 0) body.generationConfig = generationConfig;
     return body;
