@@ -15,7 +15,7 @@ export default defineConfig({
     description: '__MSG_extDescription__',
     homepage_url: 'https://github.com/duanqy1995/juxta',
     permissions: ['storage', 'activeTab', 'offscreen'],
-    host_permissions: ['https://*/*', 'http://*/*'],
+    host_permissions: ['https://*/*', 'http://*/*', 'file://*/*.pdf', 'file://*/*.PDF'],
     commands: {
       'toggle-translate': {
         suggested_key: {
@@ -33,7 +33,7 @@ export default defineConfig({
     },
     content_security_policy: {
       extension_pages:
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'none';",
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src https: http: file:; object-src 'none'; base-uri 'none'; frame-ancestors 'none';",
     },
   },
 });

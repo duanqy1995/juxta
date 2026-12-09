@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import { getUiLocale, t } from '@/lib/i18n';
 import type { TabMessage } from '@/lib/messaging';
-import { buildPdfViewerUrl, getArxivHtmlUrl, isPdfUrl } from '@/lib/pdf/url';
+import {
+  buildPdfViewerUrl,
+  getArxivHtmlUrl,
+  getExtensionDetailsUrl,
+  isFileSchemeAccessAllowed,
+  isPdfUrl,
+} from '@/lib/pdf/url';
 import {
   FLOATING_BUTTON_MODES,
   FREE_ENGINES,
@@ -60,6 +66,7 @@ export default function App() {
   const [pageState, setPageState] = useState<PageTranslationState | null>(null);
   const [activeTabUrl, setActiveTabUrl] = useState<string>('');
   const [actualShortcut, setActualShortcut] = useState<string>(getToggleShortcutLabel());
+  const [fileAccessAllowed, setFileAccessAllowed] = useState<boolean>(true);
   const [tabStatus, setTabStatus] = useState<'ready' | 'pdf' | 'need-reload' | 'unsupported'>(
     'ready',
   );
@@ -68,6 +75,7 @@ export default function App() {
     document.documentElement.lang = getUiLocale();
     getSettings().then(setSettings);
     readBoundToggleShortcut().then(setActualShortcut);
+    isFileSchemeAccessAllowed().then(setFileAccessAllowed);
 
     (async () => {
       const tab = await getActiveTab();
@@ -333,9 +341,40 @@ export default function App() {
           )}
 
           {tabStatus === 'unsupported' && (
-            <p className="mt-2 text-center text-[11px] text-slate-400">
-              {t('popup.unsupportedTab')}
-            </p>
+            <div className="mt-2 space-y-2 text-center">
+              <p className="text-[11px] text-slate-400">{t('popup.unsupportedTab')}</p>
+              {!fileAccessAllowed && !activeTabUrl && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-2.5 text-left text-[11px] text-amber-900">
+                  <p className="leading-relaxed">
+                    {isZh
+                      ? '正在浏览器里看本地 PDF？开启「允许访问文件网址」后即可一键双语翻译，或直接打开阅读器拖入文件。'
+                      : 'Viewing a local PDF? Enable "Allow access to file URLs" to translate directly, or open the PDF reader to drop it in.'}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const detailsUrl = getExtensionDetailsUrl();
+                        if (detailsUrl) {
+                          chrome.tabs.create({ url: detailsUrl });
+                          window.close();
+                        }
+                      }}
+                      className="cursor-pointer rounded-md bg-amber-600 px-2 py-1 font-medium text-white hover:bg-amber-700"
+                    >
+                      {isZh ? '开启文件网址权限 ↗' : 'Enable file access ↗'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openPdfReader()}
+                      className="cursor-pointer rounded-md border border-amber-300 bg-white px-2 py-1 font-medium text-amber-900 hover:bg-amber-100/60"
+                    >
+                      {isZh ? '打开 PDF 阅读器' : 'Open PDF Reader'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1">

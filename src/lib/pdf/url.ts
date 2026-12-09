@@ -49,6 +49,60 @@ export function getArxivHtmlUrl(rawUrl: string | undefined): string | null {
   return `https://arxiv.org/html/${paperId}`;
 }
 
+export function parseLocalPdfFileUrl(rawUrl: string): URL | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'file:') return null;
+    const host = parsed.hostname.toLowerCase();
+    // Reject remote SMB/UNC hosts (e.g. file://evil.example/share/a.pdf); allow only local filesystem paths
+    if (host !== '' && host !== 'localhost') return null;
+    if (/%00/i.test(parsed.pathname)) return null;
+    if (!parsed.pathname.toLowerCase().endsWith('.pdf')) return null;
+    parsed.hash = '';
+    parsed.search = '';
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function isFileSchemeAccessAllowed(): Promise<boolean> {
+  try {
+    const fn = chrome.extension?.isAllowedFileSchemeAccess;
+    if (typeof fn !== 'function') return false;
+    return await new Promise<boolean>((resolve) => {
+      try {
+        const maybePromise: unknown = fn((allowed: boolean) => resolve(Boolean(allowed)));
+        if (
+          maybePromise &&
+          typeof maybePromise === 'object' &&
+          'then' in maybePromise &&
+          typeof (maybePromise as Promise<boolean>).then === 'function'
+        ) {
+          (maybePromise as Promise<boolean>).then(
+            (allowed) => resolve(Boolean(allowed)),
+            () => resolve(false),
+          );
+        }
+      } catch {
+        resolve(false);
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
+export function getExtensionDetailsUrl(): string | null {
+  try {
+    return chrome.runtime?.id ? `chrome://extensions/?id=${chrome.runtime.id}` : null;
+  } catch {
+    return null;
+  }
+}
+
 export function buildPdfViewerUrl(srcUrl?: string): string {
   const base = chrome.runtime.getURL('pdf-viewer.html');
   if (!srcUrl) return base;

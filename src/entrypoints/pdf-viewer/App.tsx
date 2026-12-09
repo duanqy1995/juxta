@@ -12,7 +12,14 @@ import {
   type PdfLayoutBlock,
   type PdfRawSpan,
 } from '@/lib/pdf/layout';
-import { derivePdfTitle, fetchSafeRemotePdf, getArxivHtmlUrl } from '@/lib/pdf/url';
+import {
+  derivePdfTitle,
+  fetchSafeRemotePdf,
+  getArxivHtmlUrl,
+  getExtensionDetailsUrl,
+  isFileSchemeAccessAllowed,
+  parseLocalPdfFileUrl,
+} from '@/lib/pdf/url';
 import { getSettings, onSettingsChanged, updateSettings } from '@/lib/settings/storage';
 import { createStreamClient, type StreamClient } from '@/lib/stream-client';
 import {
@@ -155,6 +162,7 @@ export default function App() {
   const [basePageHeight, setBasePageHeight] = useState(842);
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [needsFileAccessUrl, setNeedsFileAccessUrl] = useState<string | null>(null);
 
   const [viewMode, setViewMode] = useState<PdfViewMode>('dual');
   const [currentPage, setCurrentPage] = useState(1);
@@ -550,6 +558,7 @@ export default function App() {
       setExportJob(null);
       setLoadingPdf(true);
       setLoadError(null);
+      setNeedsFileAccessUrl(null);
       setPageRecords({});
       setCurrentPage(1);
       setDocTitle(title);
@@ -614,14 +623,70 @@ export default function App() {
       if (!trimmed) return;
 
       if (/^file:/i.test(trimmed)) {
-        setLoadError(
-          isZh
-            ? '浏览器限制扩展直接读取 file:// 路径，请点击右上角「本地 PDF」或直接拖拽文件到此页面打开'
-            : 'Browser policy blocks reading file:// URLs directly — click "Open PDF" or drag the file onto this page.',
-        );
+        const localUrl = parseLocalPdfFileUrl(trimmed);
+        if (!localUrl) {
+          setNeedsFileAccessUrl(null);
+          setLoadError(
+            isZh
+              ? '仅支持读取本机 .pdf 文件路径，请点击右上角「本地 PDF」或拖拽文件到此页面打开'
+              : 'Only local .pdf file paths are supported — click "Open PDF" or drag the file onto this page.',
+          );
+          return;
+        }
+
+        const allowed = await isFileSchemeAccessAllowed();
+        if (!allowed) {
+          setLoadingPdf(false);
+          setLoadError(null);
+          setNeedsFileAccessUrl(localUrl.toString());
+          return;
+        }
+
+        setLoadingPdf(true);
+        setLoadError(null);
+        setNeedsFileAccessUrl(null);
+        try {
+          const response = await fetch(localUrl.toString());
+          if (!response.ok && response.status !== 0) {
+            throw new Error(
+              isZh
+                ? `读取本地 PDF 失败（状态 ${response.status}）`
+                : `Failed to read local PDF (status ${response.status})`,
+            );
+          }
+          const bytes = await readResponseBytesBounded(response, isZh);
+          const headerText = new TextDecoder('ascii').decode(
+            new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 1024)),
+          );
+          if (!headerText.includes('%PDF-')) {
+            throw new Error(
+              isZh
+                ? '目标本地文件不是有效的 PDF 文档，请确认文件完整后重试'
+                : 'The local file does not contain a valid %PDF- header.',
+            );
+          }
+          await loadPdfFromBytes(bytes, derivePdfTitle(localUrl.toString()), localUrl.toString());
+        } catch (err) {
+          setLoadingPdf(false);
+          const stillAllowed = await isFileSchemeAccessAllowed();
+          if (!stillAllowed) {
+            setNeedsFileAccessUrl(localUrl.toString());
+            return;
+          }
+          setLoadError(
+            err instanceof Error
+              ? isZh
+                ? `无法直接读取该本地 PDF（${err.message}），请确认文件未被移动，或直接点击下方选择/拖入文件`
+                : `Unable to read this local PDF (${err.message}). Verify the file exists or choose/drop it below.`
+              : isZh
+                ? '无法直接读取该本地 PDF，请直接点击下方选择或拖入文件'
+                : 'Unable to read this local PDF — choose or drop the file below.',
+          );
+        }
         return;
       }
 
+      setNeedsFileAccessUrl(null);
       let parsed: URL;
       try {
         parsed = parseHttpUrl(trimmed);
@@ -1020,6 +1085,47 @@ export default function App() {
             {loadingPdf && (
               <div className="mt-5 rounded-xl bg-blue-50 px-4 py-3 text-sm font-medium text-blue-700">
                 {isZh ? '正在下载并分析 PDF，请稍候…' : 'Downloading and analyzing PDF…'}
+              </div>
+            )}
+
+            {needsFileAccessUrl && (
+              <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-950">
+                <div className="font-semibold text-amber-900">
+                  {isZh
+                    ? '开启「允许访问文件网址」即可一键翻译本地 PDF'
+                    : 'Enable "Allow access to file URLs" to open local PDFs in one click'}
+                </div>
+                <p className="mt-1 leading-relaxed text-amber-800">
+                  {isZh
+                    ? 'Chrome 默认禁止扩展直接读取 file:// 本地文件。在扩展详情页打开一次「允许访问文件网址」后，以后用浏览器打开任意本地 PDF 都能直接翻译；也可以直接点击下方选择或拖入文件。'
+                    : 'Chrome blocks extensions from reading file:// URLs by default. Turn on "Allow access to file URLs" once on the extension details page to translate local PDFs directly, or pick/drop the file below.'}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const detailsUrl = getExtensionDetailsUrl();
+                      if (detailsUrl) chrome.tabs.create({ url: detailsUrl });
+                    }}
+                    className="cursor-pointer rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white transition hover:bg-amber-700"
+                  >
+                    {isZh ? '去开启「允许访问文件网址」 ↗' : 'Open extension settings ↗'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void loadPdfFromUrl(needsFileAccessUrl)}
+                    className="cursor-pointer rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-medium text-amber-900 transition hover:bg-amber-100/60"
+                  >
+                    {isZh ? '已开启，重试打开' : 'Enabled — retry'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 transition hover:bg-slate-50"
+                  >
+                    {isZh ? '直接选择 PDF 文件' : 'Choose PDF file'}
+                  </button>
+                </div>
               </div>
             )}
 

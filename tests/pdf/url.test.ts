@@ -4,6 +4,7 @@ import {
   fetchSafeRemotePdf,
   getArxivHtmlUrl,
   isPdfUrl,
+  parseLocalPdfFileUrl,
 } from '@/lib/pdf/url';
 
 describe('pdf-url helpers', () => {
@@ -41,6 +42,21 @@ describe('pdf-url helpers', () => {
     expect(derivePdfTitle('https://example.com/docs/Whitepaper%202026.pdf')).toBe(
       'Whitepaper 2026.pdf',
     );
+  });
+
+  it('validates local file:// PDF URLs strictly while rejecting non-PDF files and remote SMB hosts', () => {
+    const clean = parseLocalPdfFileUrl('file:///tmp/papers/attention%202026.pdf#page=3');
+    expect(clean?.toString()).toBe('file:///tmp/papers/attention%202026.pdf');
+
+    const upper = parseLocalPdfFileUrl('file://localhost/tmp/REPORT.PDF?v=1');
+    expect(upper?.toString()).toBe('file:///tmp/REPORT.PDF');
+
+    // Reject non-PDF local files, remote UNC/SMB hosts, non-file protocols, and null-byte paths
+    expect(parseLocalPdfFileUrl('file:///etc/passwd')).toBeNull();
+    expect(parseLocalPdfFileUrl('file:///tmp/secret.txt')).toBeNull();
+    expect(parseLocalPdfFileUrl('file://evil.example/share/paper.pdf')).toBeNull();
+    expect(parseLocalPdfFileUrl('file:///tmp/a%00.pdf')).toBeNull();
+    expect(parseLocalPdfFileUrl('https://example.com/paper.pdf')).toBeNull();
   });
 
   it('allows safe uncredentialed redirects, cancels blocked SSRF final URLs, and restricts cookie retries to direct same-origin 401/403', async () => {
