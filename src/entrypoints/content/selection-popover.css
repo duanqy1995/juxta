@@ -36,8 +36,12 @@
   background: #60a5fa;
 }
 .jx-card {
-  width: min(372px, calc(100vw - 24px));
-  max-height: min(420px, calc(100vh - 28px));
+  position: relative;
+  width: min(380px, calc(100vw - 24px));
+  min-width: min(320px, calc(100vw - 24px));
+  min-height: 140px;
+  max-width: calc(100vw - 24px);
+  max-height: min(70vh, 640px, calc(100vh - 24px));
   display: flex;
   flex-direction: column;
   border-radius: 14px;
@@ -48,7 +52,12 @@
   backdrop-filter: blur(10px);
   overflow: hidden;
 }
+.jx-card.dragging,
+.jx-card.resizing {
+  user-select: none;
+}
 .jx-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -56,6 +65,11 @@
   padding: 8px 10px;
   border-bottom: 1px solid #f1f5f9;
   background: #f8fafc;
+  cursor: grab;
+  user-select: none;
+}
+.jx-card.dragging .jx-header {
+  cursor: grabbing;
 }
 .jx-tabs {
   display: inline-flex;
@@ -89,6 +103,9 @@
   gap: 4px;
 }
 .jx-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: none;
   background: transparent;
   color: #64748b;
@@ -103,20 +120,64 @@
   background: #e2e8f0;
   color: #0f172a;
 }
-.jx-source {
+.jx-pin-btn {
+  padding: 4px 6px;
+}
+.jx-pin-btn.active {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.jx-source-wrap {
+  flex-shrink: 0;
   padding: 8px 12px;
-  font-size: 12px;
-  line-height: 1.45;
-  color: #64748b;
   background: #ffffff;
   border-bottom: 1px dashed #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* Separate padding (outer) from -webkit-line-clamp (inner) so Chromium never slices the N+1 line in bottom padding */
+.jx-source-text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #64748b;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  white-space: pre-wrap;
   word-break: break-word;
+  user-select: text;
+}
+.jx-source-text.expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  max-height: min(220px, 34vh);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.jx-source-toggle {
+  align-self: flex-end;
+  border: none;
+  background: transparent;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #2563eb;
+  cursor: pointer;
+  line-height: 1.3;
+  display: none;
+}
+.jx-source-toggle.visible {
+  display: inline-block;
+}
+.jx-source-toggle:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
 }
 .jx-body {
+  flex: 1 1 auto;
   padding: 12px;
   overflow-y: auto;
   font-size: 13.5px;
@@ -125,6 +186,7 @@
   white-space: pre-wrap;
   word-break: break-word;
   min-height: 54px;
+  user-select: text;
 }
 .jx-loading {
   color: #64748b;
@@ -184,14 +246,34 @@
   background: #1d4ed8;
 }
 .jx-footer {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 12px;
+  padding: 6px 24px 6px 12px;
   font-size: 11px;
   color: #94a3b8;
   border-top: 1px solid #f1f5f9;
   background: #f8fafc;
+  user-select: none;
+}
+.jx-resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 20px;
+  height: 20px;
+  cursor: nwse-resize;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 4px;
+  color: #94a3b8;
+  transition: color 0.12s ease;
+}
+.jx-resize-handle:hover,
+.jx-card.resizing .jx-resize-handle {
+  color: #2563eb;
 }
 @keyframes jx-sel-blink {
   0%, 100% {

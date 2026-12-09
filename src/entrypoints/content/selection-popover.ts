@@ -3,6 +3,15 @@ import { UI_FONT_STACK, mountShadowHost } from '@/entrypoints/content/shadow-ui'
 import { t } from '@/lib/i18n';
 import { sendToBackground } from '@/lib/messaging';
 import { shouldTranslateText } from '@/lib/page/dom-extractor';
+import {
+  clampPopoverPosition,
+  clampResizedCard,
+  computeCardPlacement,
+  computeInitialCardMetrics,
+  type CardSize,
+  type PlacementSide,
+  type SelectionRect,
+} from '@/lib/page/popover-layout';
 import { createStreamClient } from '@/lib/stream-client';
 import {
   getEngineLabel,
@@ -17,13 +26,14 @@ import type { TextActionMode, UserSettings } from '@/types';
 
 const SELECTION_HOST_ID = 'juxta-selection-root';
 const MIN_SELECTION_CHARS = 2;
-const MAX_SELECTION_CHARS = 1500;
+const MAX_SELECTION_CHARS = 3000;
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 interface SelectionSnapshot {
   text: string;
   context: string;
   pageTitle: string;
-  rect: { left: number; top: number; right: number; bottom: number; width: number; height: number };
+  rect: SelectionRect;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -33,17 +43,48 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
-function clampPosition(
-  left: number,
-  top: number,
-  width: number,
-  height: number,
-  margin = 10,
-): { left: number; top: number } {
-  return {
-    left: Math.max(margin, Math.min(left, window.innerWidth - width - margin)),
-    top: Math.max(margin, Math.min(top, window.innerHeight - height - margin)),
-  };
+function createPinIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '13');
+  svg.setAttribute('height', '13');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  const p1 = document.createElementNS(SVG_NS, 'path');
+  p1.setAttribute('d', 'M12 17v5');
+  const p2 = document.createElementNS(SVG_NS, 'path');
+  p2.setAttribute(
+    'd',
+    'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z',
+  );
+  svg.append(p1, p2);
+  return svg;
+}
+
+function createResizeGripIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '10');
+  svg.setAttribute('height', '10');
+  svg.setAttribute('viewBox', '0 0 10 10');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.4');
+  svg.setAttribute('stroke-linecap', 'round');
+  const l1 = document.createElementNS(SVG_NS, 'line');
+  l1.setAttribute('x1', '9');
+  l1.setAttribute('y1', '3');
+  l1.setAttribute('x2', '3');
+  l1.setAttribute('y2', '9');
+  const l2 = document.createElementNS(SVG_NS, 'line');
+  l2.setAttribute('x1', '9');
+  l2.setAttribute('y1', '7');
+  l2.setAttribute('x2', '7');
+  l2.setAttribute('y2', '9');
+  svg.append(l1, l2);
+  return svg;
 }
 
 export interface SelectionPopoverController {
@@ -61,6 +102,8 @@ export function createSelectionPopoverController(
   const streamClient = createStreamClient();
   let activeAbort: AbortController | null = null;
   let mouseUpTimer: number | null = null;
+  let repositionRaf: number | null = null;
+  let activePointerCleanup: (() => void) | null = null;
 
   let currentSnapshot: SelectionSnapshot | null = null;
   let currentMode: TextActionMode = 'translate';
@@ -71,16 +114,26 @@ export function createSelectionPopoverController(
   let copied = false;
   let copyTimer: number | null = null;
 
+  let sourceExpanded = false;
+  let pinned = false;
+  let userMoved = false;
+  let userCardSize: CardSize | null = null;
+  let lockedPlacementSide: PlacementSide | undefined;
+
   const cache = new Map<string, string>();
 
   let iconBtn: HTMLButtonElement | null = null;
   let cardEl: HTMLDivElement | null = null;
   let tabTranslateBtn: HTMLButtonElement | null = null;
   let tabExplainBtn: HTMLButtonElement | null = null;
+  let pinBtn: HTMLButtonElement | null = null;
   let copyBtn: HTMLButtonElement | null = null;
-  let sourceEl: HTMLDivElement | null = null;
+  let sourceTextEl: HTMLDivElement | null = null;
+  let sourceToggleBtn: HTMLButtonElement | null = null;
   let bodyEl: HTMLDivElement | null = null;
   let footerModelEl: HTMLSpanElement | null = null;
+
+  const getViewport = () => ({ width: window.innerWidth, height: window.innerHeight });
 
   const getModeEngine = (mode: TextActionMode): ResolvedEngine => {
     const resolved = resolveEngine(settings);
@@ -99,6 +152,166 @@ export function createSelectionPopoverController(
   const cancelActiveRequest = () => {
     activeAbort?.abort();
     activeAbort = null;
+  };
+
+  const stopPointerInteraction = () => {
+    activePointerCleanup?.();
+    activePointerCleanup = null;
+  };
+
+  const updateSourceToggleVisibility = () => {
+    if (!sourceTextEl || !sourceToggleBtn) return;
+    if (sourceExpanded) {
+      sourceToggleBtn.textContent = t('selection.collapseSource');
+      sourceToggleBtn.classList.add('visible');
+      return;
+    }
+    const isOverflowing = sourceTextEl.scrollHeight > sourceTextEl.clientHeight + 2;
+    sourceToggleBtn.textContent = t('selection.expandSource');
+    sourceToggleBtn.classList.toggle('visible', isOverflowing);
+  };
+
+  const applyCardMetrics = () => {
+    if (!cardEl || !currentSnapshot) return;
+    const metrics = computeInitialCardMetrics(
+      currentSnapshot.text.length,
+      currentMode,
+      getViewport(),
+      userCardSize,
+    );
+    cardEl.style.width = `${metrics.width}px`;
+    if (metrics.height !== undefined) {
+      cardEl.style.height = `${metrics.height}px`;
+      cardEl.style.maxHeight = `${metrics.maxHeight}px`;
+    } else {
+      cardEl.style.removeProperty('height');
+      cardEl.style.maxHeight = `${metrics.maxHeight}px`;
+    }
+  };
+
+  const positionCardNow = () => {
+    if (!container || !cardEl || !currentSnapshot || viewState !== 'card') return;
+    const viewport = getViewport();
+    const width = cardEl.offsetWidth || parseInt(cardEl.style.width, 10) || 380;
+    const height = cardEl.offsetHeight || 220;
+
+    if (userMoved || pinned) {
+      const curLeft = parseFloat(container.style.left) || 12;
+      const curTop = parseFloat(container.style.top) || 12;
+      const clamped = clampPopoverPosition(curLeft, curTop, width, height, viewport);
+      container.style.left = `${Math.round(clamped.left)}px`;
+      container.style.top = `${Math.round(clamped.top)}px`;
+      return;
+    }
+
+    const placed = computeCardPlacement(
+      currentSnapshot.rect,
+      width,
+      height,
+      viewport,
+      lockedPlacementSide,
+    );
+    lockedPlacementSide = placed.side;
+    container.style.left = `${placed.left}px`;
+    container.style.top = `${placed.top}px`;
+  };
+
+  const scheduleLayoutSync = () => {
+    if (repositionRaf !== null) window.cancelAnimationFrame(repositionRaf);
+    repositionRaf = window.requestAnimationFrame(() => {
+      repositionRaf = null;
+      updateSourceToggleVisibility();
+      positionCardNow();
+    });
+  };
+
+  const startDrag = (event: PointerEvent) => {
+    if (event.button !== 0 || !container || !cardEl) return;
+    const target = event.target as Element | null;
+    if (target?.closest('button, a, input, textarea')) return;
+
+    event.preventDefault();
+    stopPointerInteraction();
+
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startRect = container.getBoundingClientRect();
+    const cardWidth = cardEl.offsetWidth || startRect.width;
+    const cardHeight = cardEl.offsetHeight || startRect.height;
+
+    cardEl.classList.add('dragging');
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (!container) return;
+      const next = clampPopoverPosition(
+        startRect.left + (moveEvent.clientX - startX),
+        startRect.top + (moveEvent.clientY - startY),
+        cardWidth,
+        cardHeight,
+        getViewport(),
+      );
+      userMoved = true;
+      container.style.left = `${Math.round(next.left)}px`;
+      container.style.top = `${Math.round(next.top)}px`;
+    };
+
+    const cleanup = () => {
+      cardEl?.classList.remove('dragging');
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', cleanup, true);
+      window.removeEventListener('pointercancel', cleanup, true);
+      activePointerCleanup = null;
+    };
+
+    activePointerCleanup = cleanup;
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', cleanup, true);
+    window.addEventListener('pointercancel', cleanup, true);
+  };
+
+  const startResize = (event: PointerEvent) => {
+    if (event.button !== 0 || !container || !cardEl) return;
+    event.preventDefault();
+    event.stopPropagation();
+    stopPointerInteraction();
+
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const cardRect = cardEl.getBoundingClientRect();
+
+    cardEl.classList.add('resizing');
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (!cardEl) return;
+      const resized = clampResizedCard(
+        cardRect.width,
+        cardRect.height,
+        moveEvent.clientX - startX,
+        moveEvent.clientY - startY,
+        cardRect.left,
+        cardRect.top,
+        getViewport(),
+      );
+      userCardSize = resized;
+      userMoved = true;
+      cardEl.style.width = `${resized.width}px`;
+      cardEl.style.height = `${resized.height}px`;
+      cardEl.style.maxHeight = `${window.innerHeight - 24}px`;
+      updateSourceToggleVisibility();
+    };
+
+    const cleanup = () => {
+      cardEl?.classList.remove('resizing');
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', cleanup, true);
+      window.removeEventListener('pointercancel', cleanup, true);
+      activePointerCleanup = null;
+    };
+
+    activePointerCleanup = cleanup;
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', cleanup, true);
+    window.addEventListener('pointercancel', cleanup, true);
   };
 
   const ensureMounted = () => {
@@ -140,6 +353,7 @@ export function createSelectionPopoverController(
 
     const header = document.createElement('div');
     header.className = 'jx-header';
+    header.addEventListener('pointerdown', startDrag);
 
     const tabs = document.createElement('div');
     tabs.className = 'jx-tabs';
@@ -181,6 +395,17 @@ export function createSelectionPopoverController(
         .catch(() => {});
     });
 
+    pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'jx-icon-btn jx-pin-btn';
+    pinBtn.title = t('selection.pinTitle');
+    pinBtn.setAttribute('aria-pressed', 'false');
+    pinBtn.appendChild(createPinIcon());
+    pinBtn.addEventListener('click', () => {
+      pinned = !pinned;
+      renderCardContent();
+    });
+
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'jx-icon-btn';
@@ -188,11 +413,26 @@ export function createSelectionPopoverController(
     closeBtn.title = `${t('common.close')} (Esc)`;
     closeBtn.addEventListener('click', () => hide());
 
-    actions.append(copyBtn, closeBtn);
+    actions.append(copyBtn, pinBtn, closeBtn);
     header.append(tabs, actions);
 
-    sourceEl = document.createElement('div');
-    sourceEl.className = 'jx-source';
+    const sourceWrap = document.createElement('div');
+    sourceWrap.className = 'jx-source-wrap';
+
+    sourceTextEl = document.createElement('div');
+    sourceTextEl.className = 'jx-source-text';
+
+    sourceToggleBtn = document.createElement('button');
+    sourceToggleBtn.type = 'button';
+    sourceToggleBtn.className = 'jx-source-toggle';
+    sourceToggleBtn.addEventListener('click', () => {
+      sourceExpanded = !sourceExpanded;
+      sourceTextEl?.classList.toggle('expanded', sourceExpanded);
+      updateSourceToggleVisibility();
+      scheduleLayoutSync();
+    });
+
+    sourceWrap.append(sourceTextEl, sourceToggleBtn);
 
     bodyEl = document.createElement('div');
     bodyEl.className = 'jx-body';
@@ -204,29 +444,53 @@ export function createSelectionPopoverController(
     escHint.textContent = 'Esc';
     footer.append(footerModelEl, escHint);
 
-    cardEl.append(header, sourceEl, bodyEl, footer);
+    const resizeHandle = document.createElement('div');
+    resizeHandle.className = 'jx-resize-handle';
+    resizeHandle.title = t('selection.resizeTitle');
+    resizeHandle.appendChild(createResizeGripIcon());
+    resizeHandle.addEventListener('pointerdown', startResize);
+    resizeHandle.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      userCardSize = null;
+      applyCardMetrics();
+      scheduleLayoutSync();
+    });
+
+    cardEl.append(header, sourceWrap, bodyEl, footer, resizeHandle);
     container.append(iconBtn, cardEl);
     mounted.shadow.appendChild(container);
   };
 
-  const positionContainer = (width: number, height: number) => {
+  const positionIcon = () => {
     if (!container || !currentSnapshot) return;
     const { rect } = currentSnapshot;
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const preferTop = spaceBelow >= height + 14 ? rect.bottom + 8 : rect.top - height - 8;
-    const preferLeft = viewState === 'icon' ? rect.right + 4 : rect.left;
-    const pos = clampPosition(preferLeft, preferTop, width, height);
+    const viewport = getViewport();
+    const spaceBelow = viewport.height - rect.bottom;
+    const preferTop = spaceBelow >= 46 ? rect.bottom + 8 : rect.top - 40;
+    const pos = clampPopoverPosition(rect.right + 4, preferTop, 52, 32, viewport, 10);
     container.style.left = `${Math.round(pos.left)}px`;
     container.style.top = `${Math.round(pos.top)}px`;
   };
 
   const renderCardContent = () => {
-    if (!tabTranslateBtn || !tabExplainBtn || !sourceEl || !bodyEl || !copyBtn || !footerModelEl) {
+    if (
+      !tabTranslateBtn ||
+      !tabExplainBtn ||
+      !pinBtn ||
+      !sourceTextEl ||
+      !bodyEl ||
+      !copyBtn ||
+      !footerModelEl
+    ) {
       return;
     }
 
     tabTranslateBtn.classList.toggle('active', currentMode === 'translate');
     tabExplainBtn.classList.toggle('active', currentMode === 'explain');
+    pinBtn.classList.toggle('active', pinned);
+    pinBtn.title = pinned ? t('selection.unpinTitle') : t('selection.pinTitle');
+    pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
     copyBtn.textContent = copied ? t('common.copied') : t('common.copy');
     copyBtn.style.visibility = resultText.trim() ? 'visible' : 'hidden';
 
@@ -234,8 +498,9 @@ export function createSelectionPopoverController(
     footerModelEl.textContent = status === 'needKey' ? '' : getEngineLabel(modeEngine);
 
     if (currentSnapshot) {
-      sourceEl.textContent = currentSnapshot.text;
+      sourceTextEl.textContent = currentSnapshot.text;
     }
+    sourceTextEl.classList.toggle('expanded', sourceExpanded);
 
     bodyEl.classList.remove('jx-cursor');
     bodyEl.replaceChildren();
@@ -255,6 +520,7 @@ export function createSelectionPopoverController(
       });
       wrap.append(msg, setup);
       bodyEl.appendChild(wrap);
+      scheduleLayoutSync();
       return;
     }
 
@@ -270,6 +536,7 @@ export function createSelectionPopoverController(
       retry.addEventListener('click', () => openCardAndRun(currentMode, true));
       errWrap.append(msg, retry);
       bodyEl.appendChild(errWrap);
+      scheduleLayoutSync();
       return;
     }
 
@@ -281,6 +548,7 @@ export function createSelectionPopoverController(
           ? t('selection.loadingExplain')
           : t('selection.loadingTranslate');
       bodyEl.appendChild(loading);
+      scheduleLayoutSync();
       return;
     }
 
@@ -288,9 +556,10 @@ export function createSelectionPopoverController(
     if (status === 'streaming') {
       bodyEl.classList.add('jx-cursor');
     }
+    scheduleLayoutSync();
   };
 
-  const openCardAndRun = (mode: TextActionMode, force = false) => {
+  const openCardAndRun = (mode: TextActionMode, force = false, preservePosition = false) => {
     if (!currentSnapshot) return;
     const snap = currentSnapshot;
     const modeEngine = getModeEngine(mode);
@@ -298,15 +567,23 @@ export function createSelectionPopoverController(
     ensureMounted();
     if (!container || !iconBtn || !cardEl) return;
 
+    const wasCardOpen = viewState === 'card';
     cancelActiveRequest();
     currentMode = mode;
     viewState = 'card';
     copied = false;
+    if (!preservePosition && !wasCardOpen) {
+      sourceExpanded = false;
+      userMoved = false;
+      lockedPlacementSide = undefined;
+    }
+
     iconBtn.style.display = 'none';
     cardEl.style.display = 'flex';
     container.classList.add('visible');
 
-    positionContainer(372, 220);
+    applyCardMetrics();
+    positionCardNow();
 
     if (mode === 'explain' && modeEngine.kind !== 'llm') {
       resultText = '';
@@ -371,12 +648,21 @@ export function createSelectionPopoverController(
     iconBtn.style.display = 'inline-flex';
     cardEl.style.display = 'none';
     container.classList.add('visible');
-    positionContainer(52, 32);
+    positionIcon();
   };
 
   const hide = () => {
     cancelActiveRequest();
+    stopPointerInteraction();
+    if (repositionRaf !== null) {
+      window.cancelAnimationFrame(repositionRaf);
+      repositionRaf = null;
+    }
     viewState = 'hidden';
+    pinned = false;
+    sourceExpanded = false;
+    userMoved = false;
+    lockedPlacementSide = undefined;
     currentSnapshot = null;
     container?.classList.remove('visible');
   };
@@ -400,7 +686,7 @@ export function createSelectionPopoverController(
 
       const range = selection.getRangeAt(0);
       const rawRect = range.getBoundingClientRect();
-      const rect =
+      const rect: SelectionRect =
         rawRect.width === 0 && rawRect.height === 0
           ? {
               left: event.clientX,
@@ -426,14 +712,21 @@ export function createSelectionPopoverController(
         rect,
       };
 
-      if (settings.selectionTriggerMode === 'direct') openCardAndRun('translate');
-      else showIcon();
+      if (pinned && viewState === 'card') {
+        sourceExpanded = false;
+        openCardAndRun(currentMode, false, true);
+      } else if (settings.selectionTriggerMode === 'direct') {
+        openCardAndRun('translate');
+      } else {
+        showIcon();
+      }
     }, 16);
   };
 
   const handleMouseDown = (event: MouseEvent) => {
     if (viewState === 'hidden') return;
     if (host && event.composedPath().includes(host)) return;
+    if (pinned && viewState === 'card') return;
     hide();
   };
 
@@ -441,9 +734,17 @@ export function createSelectionPopoverController(
     if (event.key === 'Escape' && viewState !== 'hidden') hide();
   };
 
+  const handleWindowResize = () => {
+    if (viewState !== 'card') return;
+    applyCardMetrics();
+    positionCardNow();
+    updateSourceToggleVisibility();
+  };
+
   document.addEventListener('mouseup', handleMouseUp, true);
   document.addEventListener('mousedown', handleMouseDown, true);
   document.addEventListener('keydown', handleKeyDown, true);
+  window.addEventListener('resize', handleWindowResize, { passive: true });
 
   return {
     updateSettings(next: UserSettings) {
@@ -457,6 +758,7 @@ export function createSelectionPopoverController(
       document.removeEventListener('mouseup', handleMouseUp, true);
       document.removeEventListener('mousedown', handleMouseDown, true);
       document.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('resize', handleWindowResize);
       streamClient.dispose();
       host?.remove();
       host = null;
