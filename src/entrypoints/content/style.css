@@ -9,6 +9,11 @@
   flex-basis: 100%;
 }
 
+/* 原容器为 CSS Grid 时，译文跨越全列独占底行，避免挤进 auto 第一列压垮卡片布局 */
+[data-jx-host='1'][data-jx-grid='1'] > .jx-trans {
+  grid-column: 1 / -1 !important;
+}
+
 /* 宿主自身带 -webkit-line-clamp 时解除截断，避免译文被裁切不可见 */
 [data-jx-host='1'][data-jx-clamped='1'] {
   -webkit-line-clamp: unset !important;
@@ -29,6 +34,7 @@
   font-style: normal;
   line-height: 1.58;
   letter-spacing: 0.01em;
+  white-space: pre-line;
   word-break: break-word;
 }
 

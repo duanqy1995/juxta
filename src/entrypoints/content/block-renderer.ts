@@ -100,6 +100,9 @@ function ensureTransElement(
   ) {
     block.element.setAttribute('data-jx-flex', '1');
   }
+  if (computed.display === 'grid' || computed.display === 'inline-grid') {
+    block.element.setAttribute('data-jx-grid', '1');
+  }
   if (computed.webkitLineClamp && computed.webkitLineClamp !== 'none') {
     block.element.setAttribute('data-jx-clamped', '1');
   }
@@ -109,7 +112,9 @@ function ensureTransElement(
   span.setAttribute('data-juxta-trans', '1');
   span.setAttribute('translate', 'no');
   span.setAttribute('lang', targetLang);
-  if (isShortInlineText(block.sourceText)) {
+  const hostWidth = block.element.getBoundingClientRect().width;
+  const isNarrowCell = hostWidth > 0 && hostWidth < 220;
+  if (isShortInlineText(block.sourceText) && !isNarrowCell) {
     span.setAttribute('data-jx-inline', '1');
   }
 

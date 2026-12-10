@@ -220,4 +220,53 @@ describe('site-specific extraction & noise filtering', () => {
       '{{L0}}Comparing cluster utilization, interconnect scaling, and inference cost across recent designs{{/L0}}',
     ]);
   });
+
+  it('extracts both new Tailwind X Articles and logged-in Draft.js X Articles while skipping code blocks and chrome', () => {
+    const tailwindRoot = document.createElement('main');
+    tailwindRoot.innerHTML = `
+      <h2>Article</h2>
+      <div data-article-part="byline">12 min read</div>
+      <h1 data-article-part="title" dir="auto">Building Reliable Agent Loops</h1>
+      <div data-article-part="body">
+        <div class="x-article-body">
+          <div class="contents" data-article-body-html="">
+            <h2 dir="auto"><span style="white-space: pre-wrap;">Measuring Quality</span></h2>
+            <p class="whitespace-pre-wrap" dir="auto"><span style="white-space: pre-wrap;">Start by tracking latency and failure rates across every workflow step.</span></p>
+            <div class="x-article-code"><pre><code>npm run verify</code></pre></div>
+            <figure><figcaption>Figure 1: Pipeline throughput comparison.</figcaption></figure>
+          </div>
+          <article>
+            <div class="letterforms-chirp" dir="auto" lang="en"><span>Embedded quote commentary on evaluation design.</span></div>
+          </article>
+        </div>
+      </div>
+    `;
+
+    const xRule = matchSiteRule('x.com', tailwindRoot);
+    const twBlocks = extractTranslatableBlocks(tailwindRoot, 'zh-CN', new WeakSet(), xRule);
+    expect(twBlocks.map((b) => b.text)).toEqual([
+      'Building Reliable Agent Loops',
+      'Measuring Quality',
+      'Start by tracking latency and failure rates across every workflow step.',
+      'Figure 1: Pipeline throughput comparison.',
+      'Embedded quote commentary on evaluation design.',
+    ]);
+
+    const draftRoot = document.createElement('main');
+    draftRoot.innerHTML = `
+      <div data-testid="twitter-article-title">Reliable Systems in Practice</div>
+      <div data-testid="longformRichTextComponent">
+        <div data-block="true">First Draft.js paragraph inside a logged-in X article.</div>
+        <div data-testid="markdown-code-block"><div data-block="true">const x = 1;</div></div>
+      </div>
+      <div data-testid="tweetText">Short reply comment below the article.</div>
+    `;
+
+    const draftBlocks = extractTranslatableBlocks(draftRoot, 'zh-CN', new WeakSet(), xRule);
+    expect(draftBlocks.map((b) => b.text)).toEqual([
+      'Reliable Systems in Practice',
+      'First Draft.js paragraph inside a logged-in X article.',
+      'Short reply comment below the article.',
+    ]);
+  });
 });

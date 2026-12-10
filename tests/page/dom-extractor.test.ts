@@ -300,4 +300,43 @@ describe('findTranslatableBlockAtPoint', () => {
       root.remove();
     }
   });
+
+  it('descends into structured CSS Grid card cells instead of concatenating bar icons, codes, titles, and subtitles', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <ol class="ladder-defs">
+        <li id="card-c0" style="display: grid; grid-template-columns: auto 1fr;">
+          <span class="lv"><i></i></span>
+          <b>C0</b>
+          <strong id="c0-title">No Memory</strong>
+          <span id="c0-desc">No user context</span>
+        </li>
+        <li id="card-c1" style="display: grid; grid-template-columns: auto 1fr;">
+          <span class="lv"><i></i><i></i></span>
+          <b>C1</b>
+          <strong id="c1-title">Short Trajectory</strong>
+          <span id="c1-desc">First 14 days of the log</span>
+        </li>
+      </ol>
+    `;
+    document.body.appendChild(root);
+
+    try {
+      const blocks = extractTranslatableBlocks(root, 'zh-CN', new WeakSet(), null);
+      expect(blocks.map((b) => b.element.id)).toEqual([
+        'c0-title',
+        'c0-desc',
+        'c1-title',
+        'c1-desc',
+      ]);
+      expect(blocks.map((b) => b.text)).toEqual([
+        'No Memory',
+        'No user context',
+        'Short Trajectory',
+        'First 14 days of the log',
+      ]);
+    } finally {
+      root.remove();
+    }
+  });
 });

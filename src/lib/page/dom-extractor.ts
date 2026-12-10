@@ -511,12 +511,56 @@ function isInShortLinkCluster(anchor: HTMLElement): boolean {
   return false;
 }
 
+const STRUCTURED_CELL_LEAF_TAGS = new Set(['SPAN', 'STRONG', 'B', 'EM', 'SMALL']);
+
+function hasDirectNonWhitespaceText(el: HTMLElement): boolean {
+  for (const node of Array.from(el.childNodes)) {
+    if (node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim().length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Detect structured CSS Grid / vertical Flex cards (such as `<li><span class="lv">...</span><b>C0</b><strong>No Memory</strong><span>No user context</span></li>`)
+ * whose direct element children are independent layout cells rather than inline words of one sentence.
+ * Descending into their individual cells preserves grid track geometry and card hierarchy instead of
+ * concatenating labels + headings + descriptions into a single mashed translation block.
+ */
+function isStructuredGridOrColumnCard(el: HTMLElement): boolean {
+  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+    return false;
+  }
+  const style = window.getComputedStyle(el);
+  const isGrid = style.display === 'grid' || style.display === 'inline-grid';
+  const isFlexCol =
+    (style.display === 'flex' || style.display === 'inline-flex') &&
+    style.flexDirection.startsWith('column');
+  if (!isGrid && !isFlexCol) return false;
+  if (hasDirectNonWhitespaceText(el)) return false;
+
+  let textBearingChildren = 0;
+  for (const child of Array.from(el.children)) {
+    if (!(child instanceof HTMLElement)) continue;
+    if (shouldSkipElement(child) || !isVisibleElement(child)) continue;
+    if ((child.textContent ?? '').trim().length >= 2) {
+      textBearingChildren++;
+      if (textBearingChildren >= 2) return true;
+    }
+  }
+  return false;
+}
+
 function tryExtractStandaloneInlineLeaf(
   el: HTMLElement,
   targetLang: TargetLanguage,
+  insideStructuredCard = false,
 ): ExtractedBlock | null {
   const tag = el.tagName.toUpperCase();
-  if (tag !== 'A' && tag !== 'SPAN') return null;
+  if (tag !== 'A' && tag !== 'SPAN' && !(insideStructuredCard && STRUCTURED_CELL_LEAF_TAGS.has(tag))) {
+    return null;
+  }
   if (el.closest('button, [role="button"]')) return null;
   if (hasTranslatableBlockDescendant(el) || hasBlockLevelFallbackDescendant(el)) return null;
 
@@ -530,13 +574,13 @@ function tryExtractStandaloneInlineLeaf(
     return null;
   }
 
-  // Standalone <span>: only pure inline text leaves (not wrapping links, buttons, or block containers)
-  if (el.closest('a')) return null;
+  // Standalone <span> or grid/flex-column cell label (<strong>/<b>/<span>): pure text leaf only
+  if (el.closest('a') && !insideStructuredCard) return null;
   if (isDisplayContentsElement(el)) return null;
   if (el.querySelector(INLINE_LEAF_FORBIDDEN_CHILD_SELECTOR)) return null;
   const { text, placeholders, links } = extractTextWithPlaceholders(el);
-  // Block/flex-styled <span> (common in modern Tailwind/Astro/React cards) acts as a heading/label box.
-  const minLen = !isInlineDisplayElement(el) ? 6 : 10;
+  // Block/flex/grid-styled cell labels (common in modern Tailwind/Astro/React cards) act as title/subtitle rows.
+  const minLen = insideStructuredCard || !isInlineDisplayElement(el) ? 6 : 10;
   if (isMeaningfulStandaloneInlineText(text, targetLang, minLen)) {
     return { element: el, text, placeholders, links };
   }
@@ -548,6 +592,7 @@ function tryExtractLeafBlock(
   targetLang: TargetLanguage,
   allowInlineFallback: boolean,
 ): ExtractedBlock | null {
+  if (isStructuredGridOrColumnCard(el)) return null;
   const tag = el.tagName.toUpperCase();
   if (PRIMARY_BLOCK_TAGS.has(tag) && !hasTranslatableBlockDescendant(el)) {
     const { text, placeholders, links } = extractTextWithPlaceholders(el);
@@ -629,13 +674,14 @@ export function extractTranslatableBlocks(
     }
   }
 
-  const visit = (el: HTMLElement) => {
+  const visit = (el: HTMLElement, insideStructuredCard = false) => {
     if (shouldSkipElement(el) || !isVisibleElement(el)) return;
     if (matchesAnySelector(el, siteRule?.excludeSelectors)) return;
     if (alreadyTracked.has(el) || selected.has(el)) return;
 
+    const structuredCard = isStructuredGridOrColumnCard(el);
     const tag = el.tagName.toUpperCase();
-    if (PRIMARY_BLOCK_TAGS.has(tag) && !hasTranslatableBlockDescendant(el)) {
+    if (!structuredCard && PRIMARY_BLOCK_TAGS.has(tag) && !hasTranslatableBlockDescendant(el)) {
       if (!isInIgnoredLandmark(el)) {
         const leaf = tryExtractLeafBlock(el, targetLang, true);
         if (leaf) {
@@ -646,7 +692,7 @@ export function extractTranslatableBlocks(
       return;
     }
 
-    if (FALLBACK_CONTAINER_TAGS.has(tag) && !isInIgnoredLandmark(el)) {
+    if (!structuredCard && FALLBACK_CONTAINER_TAGS.has(tag) && !isInIgnoredLandmark(el)) {
       const leaf = tryExtractLeafBlock(el, targetLang, true);
       if (leaf) {
         selected.add(el);
@@ -655,8 +701,13 @@ export function extractTranslatableBlocks(
       }
     }
 
-    if ((tag === 'A' || tag === 'SPAN') && !isInIgnoredLandmark(el)) {
-      const inlineLeaf = tryExtractStandaloneInlineLeaf(el, targetLang);
+    if (
+      (tag === 'A' ||
+        tag === 'SPAN' ||
+        (insideStructuredCard && STRUCTURED_CELL_LEAF_TAGS.has(tag))) &&
+      !isInIgnoredLandmark(el)
+    ) {
+      const inlineLeaf = tryExtractStandaloneInlineLeaf(el, targetLang, insideStructuredCard);
       if (inlineLeaf) {
         selected.add(el);
         results.push(inlineLeaf);
@@ -672,7 +723,7 @@ export function extractTranslatableBlocks(
     }
 
     for (const child of Array.from(el.children)) {
-      if (child instanceof HTMLElement) visit(child);
+      if (child instanceof HTMLElement) visit(child, structuredCard);
     }
   };
 
