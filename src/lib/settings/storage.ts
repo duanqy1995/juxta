@@ -166,6 +166,12 @@ export function normalizeSettings(raw: Partial<UserSettings> | undefined): UserS
     ? (raw.activeProfileId as string)
     : (validProfiles.find(isProfileConfigured)?.id ?? validProfiles[0]?.id ?? '');
 
+  const visionProfileId =
+    typeof raw.visionProfileId === 'string' &&
+    validProfiles.some((p) => p.id === raw.visionProfileId)
+      ? raw.visionProfileId
+      : '';
+
   const legacyShowFloating = (raw as { showFloatingButton?: unknown }).showFloatingButton;
   const floatingButtonMode = raw.floatingButtonMode
     ? pickEnum(raw.floatingButtonMode, FLOATING_BUTTON_MODE_IDS, defaults.floatingButtonMode)
@@ -247,6 +253,8 @@ export function normalizeSettings(raw: Partial<UserSettings> | undefined): UserS
     selectionTriggerMode: pickEnum(raw.selectionTriggerMode, SELECTION_TRIGGER_MODE_IDS, defaults.selectionTriggerMode),
     enableHoverTranslate: pickBool(raw.enableHoverTranslate, defaults.enableHoverTranslate),
     hoverTriggerKey: pickEnum(raw.hoverTriggerKey, HOVER_TRIGGER_KEYS, defaults.hoverTriggerKey),
+    enableImageExplain: pickBool(raw.enableImageExplain, defaults.enableImageExplain),
+    visionProfileId,
     translationMode: pickEnum(raw.translationMode, TRANSLATION_MODE_IDS, defaults.translationMode),
     freeEngine: pickEnum(raw.freeEngine, FREE_ENGINE_IDS, defaults.freeEngine),
     subtitle,
@@ -538,6 +546,7 @@ export function applySitePolicyToSettings(settings: UserSettings, hostname: stri
     floatingButtonMode: 'never',
     enableSelectionTranslate: false,
     enableHoverTranslate: false,
+    enableImageExplain: false,
     subtitle: { ...settings.subtitle, enabled: false },
     inputTranslate: { ...settings.inputTranslate, enabled: false },
   };

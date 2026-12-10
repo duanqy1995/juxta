@@ -15,6 +15,7 @@ import {
 } from '@/lib/messaging';
 import type {
   BatchItemInput,
+  ImageActionMode,
   ItemUpdate,
   TargetLanguage,
   TextActionMode,
@@ -49,6 +50,32 @@ export interface TextActionOptions {
   onDelta: (delta: string) => void;
 }
 
+export interface ImageActionOptions {
+  mode: ImageActionMode;
+  imageDataUrl?: string;
+  imageUrl?: string;
+  fallbackText?: string;
+  caption?: string;
+  pageTitle?: string;
+  targetLang: TargetLanguage;
+  signal?: AbortSignal;
+  onDelta: (delta: string) => void;
+}
+
+export interface ImageActionResult extends BatchResult {
+  fallbackMode?: 'vector-text';
+}
+
+export class ImageActionError extends Error {
+  readonly code?: 'NO_VISION_LLM' | 'VISION_UNSUPPORTED';
+
+  constructor(message: string, code?: 'NO_VISION_LLM' | 'VISION_UNSUPPORTED') {
+    super(message);
+    this.name = 'ImageActionError';
+    this.code = code;
+  }
+}
+
 export interface SubtitleSegmentOptions {
   text: string;
   targetLang: TargetLanguage;
@@ -70,6 +97,7 @@ interface PendingTask {
 export interface StreamClient {
   translateBatch(options: BatchRequestOptions): Promise<BatchResult>;
   streamTextAction(options: TextActionOptions): Promise<BatchResult>;
+  streamImageAction(options: ImageActionOptions): Promise<ImageActionResult>;
   segmentSubtitles(options: SubtitleSegmentOptions): Promise<SubtitleSegmentResult>;
   cancelAll(): void;
   dispose(): void;
@@ -226,6 +254,37 @@ export function createStreamClient(
             resolve({ usage: event.usage, engineLabel: event.engineLabel });
           } else if (event.type === 'TEXT_ERROR') {
             reject(new Error(event.error));
+          }
+        },
+      );
+    },
+
+    streamImageAction(opts) {
+      return runRequest<ImageActionResult>(
+        'jx-img',
+        opts.signal,
+        (requestId) => ({
+          type: 'ANALYZE_IMAGE',
+          requestId,
+          mode: opts.mode,
+          imageDataUrl: opts.imageDataUrl,
+          imageUrl: opts.imageUrl,
+          fallbackText: opts.fallbackText,
+          caption: opts.caption,
+          pageTitle: opts.pageTitle,
+          targetLang: opts.targetLang,
+        }),
+        (event, resolve, reject) => {
+          if (event.type === 'TEXT_DELTA') {
+            opts.onDelta(event.delta);
+          } else if (event.type === 'TEXT_DONE') {
+            resolve({
+              usage: event.usage,
+              engineLabel: event.engineLabel,
+              fallbackMode: event.fallbackMode,
+            });
+          } else if (event.type === 'TEXT_ERROR') {
+            reject(new ImageActionError(event.error, event.errorCode));
           }
         },
       );

@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@/lib/llm/protocols';
+import type { TextChatMessage } from '@/lib/llm/protocols';
 import { getLanguagePromptName } from '@/lib/settings/defaults';
 import {
   filterRelevantGlossary,
@@ -49,7 +49,7 @@ export function buildBatchTranslationMessages(
   context?: TranslationContext,
   scene: TranslationScene = 'webpage',
   glossary?: GlossaryEntry[],
-): ChatMessage[] {
+): TextChatMessage[] {
   const langName = getLanguagePromptName(targetLang);
   const roleInstruction =
     scene === 'subtitle'

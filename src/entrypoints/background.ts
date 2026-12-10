@@ -2,11 +2,13 @@ import { AbortedError, SafeUserError, sanitizeErrorForPage, throwIfAborted } fro
 import { t } from '@/lib/i18n';
 import {
   fetchProviderModels,
+  isVisionUnsupportedError,
   resolveDefaultTemperature,
   resolveEffectiveTemperature,
   streamChatCompletion,
   testProviderConnection,
 } from '@/lib/llm/client';
+import { fetchSafeRemoteImage, parseImageDataUrl } from '@/lib/llm/image-payload';
 import {
   EXTENSION_PAGE_REQUESTS,
   OPTIONS_ONLY_REQUESTS,
@@ -53,18 +55,25 @@ import {
   getEngineLabel,
   resolveEngine,
   resolveLlmProfile,
+  resolveVisionProfile,
 } from '@/lib/translation/engine';
+import {
+  buildImageActionMessages,
+  buildVectorFallbackImageMessages,
+} from '@/lib/translation/image-action-prompt';
 import { buildTextActionMessages } from '@/lib/translation/text-action-prompt';
 import { PrioritySemaphore, type BatchTranslator } from '@/lib/translation/service';
 import { createGlobalUsageStore } from '@/lib/translation/usage';
 import {
   DISPLAY_MODES,
+  IMAGE_ACTION_MODES,
   TARGET_LANGUAGE_IDS,
   TEXT_ACTION_MODES,
   TRANSLATION_SCENES,
   type BatchItemInput,
   type DisplayMode,
   type GlossaryEntry,
+  type ImageActionMode,
   type ProviderProfile,
   type TargetLanguage,
   type TextActionMode,
@@ -656,6 +665,176 @@ export default defineBackground(() => {
                 });
               },
             });
+
+            if (!signal.aborted) {
+              safePostMessage(port, {
+                type: 'TEXT_DONE',
+                requestId: msg.requestId,
+                engineLabel: llmLabel,
+              });
+            }
+          } finally {
+            release();
+          }
+        });
+        return;
+      }
+
+      if (msg.type === 'ANALYZE_IMAGE') {
+        runPortTask(msg.requestId, 'TEXT_ERROR', async (signal) => {
+          const mode: ImageActionMode =
+            typeof msg.mode === 'string' &&
+            (IMAGE_ACTION_MODES as readonly string[]).includes(msg.mode)
+              ? msg.mode
+              : 'summary';
+          const targetLang = validateTargetLang(msg.targetLang);
+
+          const settings = await loadSettingsWithSecrets();
+          if (senderHost && getSitePolicy(settings, senderHost) === 'never') {
+            throw new SafeUserError(t('error.cancelled'));
+          }
+
+          const fallbackText =
+            typeof msg.fallbackText === 'string'
+              ? msg.fallbackText.slice(0, MAX_ITEM_CHARS).trim()
+              : '';
+          const usableFallbackText =
+            fallbackText.replace(/\s+/g, '').length >= 12 ? fallbackText : '';
+
+          const resolved = resolveVisionProfile(settings);
+          if (!resolved || (!resolved.isVision && !usableFallbackText)) {
+            safePostMessage(port, {
+              type: 'TEXT_ERROR',
+              requestId: msg.requestId,
+              error: t('error.noVisionLlm'),
+              errorCode: 'NO_VISION_LLM',
+            });
+            return;
+          }
+
+          const caption = typeof msg.caption === 'string' ? msg.caption.slice(0, 1000) : undefined;
+          const pageTitle =
+            typeof msg.pageTitle === 'string' ? msg.pageTitle.slice(0, 240) : undefined;
+          const llmProfile = resolved.profile;
+          const llmLabel = `${llmProfile.name} · ${llmProfile.model}`;
+
+          const runVectorFallback = async () => {
+            const messages = buildVectorFallbackImageMessages({
+              mode,
+              targetLang,
+              fallbackText: usableFallbackText,
+              caption,
+              pageTitle,
+              glossary: settings.glossary,
+            });
+            await streamChatCompletion({
+              profile: llmProfile,
+              messages,
+              temperature: resolveDefaultTemperature(
+                llmProfile,
+                mode === 'summary' ? 'explain' : 'translate',
+              ),
+              signal,
+              onUsage(u) {
+                globalUsageStore.record({
+                  ...u,
+                  requests: 1,
+                  engineLabel: llmLabel,
+                  isFreeEngine: false,
+                });
+              },
+              onDelta(delta) {
+                safePostMessage(port, {
+                  type: 'TEXT_DELTA',
+                  requestId: msg.requestId,
+                  delta,
+                });
+              },
+            });
+            if (!signal.aborted) {
+              safePostMessage(port, {
+                type: 'TEXT_DONE',
+                requestId: msg.requestId,
+                engineLabel: llmLabel,
+                fallbackMode: 'vector-text',
+              });
+            }
+          };
+
+          const release = await auxiliaryLlmSemaphore.acquire(2, signal);
+          try {
+            if (!resolved.isVision) {
+              await runVectorFallback();
+              return;
+            }
+
+            const imagePayload =
+              typeof msg.imageDataUrl === 'string' && msg.imageDataUrl.trim()
+                ? parseImageDataUrl(msg.imageDataUrl)
+                : typeof msg.imageUrl === 'string' && msg.imageUrl.trim()
+                  ? await fetchSafeRemoteImage(msg.imageUrl, signal)
+                  : null;
+
+            if (!imagePayload) {
+              if (usableFallbackText) {
+                await runVectorFallback();
+                return;
+              }
+              throw new SafeUserError(t('error.image.invalid'));
+            }
+
+            const messages = buildImageActionMessages({
+              mode,
+              targetLang,
+              image: imagePayload,
+              caption,
+              pageTitle,
+              glossary: settings.glossary,
+            });
+
+            let streamedAny = false;
+            try {
+              await streamChatCompletion({
+                profile: llmProfile,
+                messages,
+                temperature: resolveDefaultTemperature(
+                  llmProfile,
+                  mode === 'summary' ? 'explain' : 'translate',
+                ),
+                signal,
+                onUsage(u) {
+                  globalUsageStore.record({
+                    ...u,
+                    requests: 1,
+                    engineLabel: llmLabel,
+                    isFreeEngine: false,
+                  });
+                },
+                onDelta(delta) {
+                  streamedAny = true;
+                  safePostMessage(port, {
+                    type: 'TEXT_DELTA',
+                    requestId: msg.requestId,
+                    delta,
+                  });
+                },
+              });
+            } catch (err) {
+              if (!streamedAny && !signal.aborted && isVisionUnsupportedError(err)) {
+                if (usableFallbackText) {
+                  await runVectorFallback();
+                  return;
+                }
+                safePostMessage(port, {
+                  type: 'TEXT_ERROR',
+                  requestId: msg.requestId,
+                  error: t('error.visionUnsupported', { model: llmProfile.model }),
+                  errorCode: 'VISION_UNSUPPORTED',
+                });
+                return;
+              }
+              throw err;
+            }
 
             if (!signal.aborted) {
               safePostMessage(port, {

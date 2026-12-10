@@ -284,12 +284,16 @@ export default function ProviderSettingsCard({
       : settings.activeProfileId;
     const nextMode = deletedActive && !nextReady ? 'free' : settings.translationMode;
 
+    const nextVisionId =
+      settings.visionProfileId === selectedProfile.id ? '' : settings.visionProfileId;
+
     onSelectId(remaining[0]?.id ?? '');
     resetEditorEphemeralState();
     void persist({
       ...settings,
       translationMode: nextMode,
       activeProfileId: nextActiveId,
+      visionProfileId: nextVisionId,
       profiles: remaining,
     });
   };

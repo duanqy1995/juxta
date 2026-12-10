@@ -19,6 +19,9 @@ export type HoverTriggerKey = (typeof HOVER_TRIGGER_KEYS)[number];
 export const TEXT_ACTION_MODES = ['translate', 'explain'] as const;
 export type TextActionMode = (typeof TEXT_ACTION_MODES)[number];
 
+export const IMAGE_ACTION_MODES = ['summary', 'translate'] as const;
+export type ImageActionMode = (typeof IMAGE_ACTION_MODES)[number];
+
 export const FREE_ENGINE_IDS = ['microsoft', 'google', 'chrome'] as const;
 export type FreeEngineId = (typeof FREE_ENGINE_IDS)[number];
 
@@ -137,6 +140,10 @@ export interface UserSettings {
   selectionTriggerMode: SelectionTriggerMode;
   enableHoverTranslate: boolean;
   hoverTriggerKey: HoverTriggerKey;
+  /** 网页大图悬停出现「读图」入口（默认开启） */
+  enableImageExplain: boolean;
+  /** 读图专用视觉模型 Profile ID；空串表示自动选择已配置的视觉模型 */
+  visionProfileId?: string;
   translationMode: TranslationMode;
   freeEngine: FreeEngineId;
   subtitle: SubtitleSettings;

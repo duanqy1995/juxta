@@ -5,6 +5,7 @@ import { AbortedError, downloadTextFile } from '@/lib/http';
 import { getUiLocale, t } from '@/lib/i18n';
 import { parseHttpUrl } from '@/lib/llm/transport';
 import { exportPdfToMarkdown, getPdfExportFileName, type PdfExportMode } from '@/lib/pdf/export';
+import { extractVectorTextInRect } from '@/lib/pdf/figure-crop';
 import {
   extractPdfLayoutBlocks,
   findCrossPageLink,
@@ -30,10 +31,12 @@ import {
 } from '@/lib/translation/engine';
 import { getGlossaryFingerprint } from '@/lib/translation/glossary';
 import type { BatchItemInput, TargetLanguage, TranslationContext, UserSettings } from '@/types';
+import { FigureExplainPanel, type FigureAnalyzeTarget } from './FigureExplainPanel';
 import {
   PdfPageView,
   type PageTranslationRecord,
   type PdfBlockTranslation,
+  type PdfFigureSnipPayload,
   type PdfViewMode,
 } from './PdfPageView';
 import { PdfToolbar, type PdfExportKind } from './PdfToolbar';
@@ -173,6 +176,8 @@ export default function App() {
   const [pageRecords, setPageRecords] = useState<Record<number, PageTranslationRecord>>({});
   const [exportJob, setExportJob] = useState<ExportJob | null>(null);
   const [renderTick, setRenderTick] = useState(0);
+  const [snipMode, setSnipMode] = useState(false);
+  const [activeFigure, setActiveFigure] = useState<FigureAnalyzeTarget | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -184,6 +189,12 @@ export default function App() {
   const renderedPagesRef = useRef<Set<number>>(new Set());
   const blocksCacheRef = useRef(
     new WeakMap<pdfjsLib.PDFDocumentProxy, Map<string, Promise<PdfLayoutBlock[]>>>(),
+  );
+  const rawSpansCacheRef = useRef(
+    new WeakMap<
+      pdfjsLib.PDFDocumentProxy,
+      Map<number, Promise<{ spans: PdfRawSpan[]; pageWidth: number; pageHeight: number }>>
+    >(),
   );
 
   const pageRecordsRef = useRef(pageRecords);
@@ -327,6 +338,36 @@ export default function App() {
     [isZh],
   );
 
+  const getPageRawSpans = useCallback(
+    (
+      doc: pdfjsLib.PDFDocumentProxy,
+      pageNumber: number,
+    ): Promise<{ spans: PdfRawSpan[]; pageWidth: number; pageHeight: number }> => {
+      let docCache = rawSpansCacheRef.current.get(doc);
+      if (!docCache) {
+        docCache = new Map();
+        rawSpansCacheRef.current.set(doc, docCache);
+      }
+      const cached = docCache.get(pageNumber);
+      if (cached) return cached;
+
+      const task = (async () => {
+        const page = await doc.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: 1 });
+        const textContent = await page.getTextContent();
+        return {
+          spans: toRawSpans(textContent),
+          pageWidth: viewport.width,
+          pageHeight: viewport.height,
+        };
+      })();
+      docCache.set(pageNumber, task);
+      task.catch(() => docCache?.delete(pageNumber));
+      return task;
+    },
+    [],
+  );
+
   const getPageBlocks = useCallback(
     (
       doc: pdfjsLib.PDFDocumentProxy,
@@ -343,21 +384,14 @@ export default function App() {
       if (cached) return cached;
 
       const task = (async () => {
-        const page = await doc.getPage(pageNumber);
-        const viewport = page.getViewport({ scale: 1 });
-        const textContent = await page.getTextContent();
-        return extractPdfLayoutBlocks(
-          toRawSpans(textContent),
-          viewport.width,
-          viewport.height,
-          targetLang,
-        );
+        const { spans, pageWidth, pageHeight } = await getPageRawSpans(doc, pageNumber);
+        return extractPdfLayoutBlocks(spans, pageWidth, pageHeight, targetLang);
       })();
       docCache.set(key, task);
       task.catch(() => docCache?.delete(key));
       return task;
     },
-    [],
+    [getPageRawSpans],
   );
 
   const translatePage = useCallback(
@@ -559,6 +593,8 @@ export default function App() {
       setLoadingPdf(true);
       setLoadError(null);
       setNeedsFileAccessUrl(null);
+      setSnipMode(false);
+      setActiveFigure(null);
       setPageRecords({});
       setCurrentPage(1);
       setDocTitle(title);
@@ -769,10 +805,69 @@ export default function App() {
 
   const handleViewModeChange = (nextMode: PdfViewMode) => {
     setViewMode(nextMode);
-    if (nextMode !== 'reflow') {
+    if (nextMode === 'reflow') {
+      setSnipMode(false);
+    } else {
       setScale(computeFitScale(basePageWidth, nextMode));
     }
   };
+
+  const handleToggleSnipMode = useCallback(() => {
+    setSnipMode((prev) => {
+      const next = !prev;
+      if (next && viewModeRef.current === 'reflow') {
+        setViewMode('dual');
+        setScale(computeFitScale(basePageWidth, 'dual'));
+      }
+      return next;
+    });
+  }, [basePageWidth]);
+
+  const handleAnalyzeFigure = useCallback(
+    async (payload: PdfFigureSnipPayload) => {
+      setSnipMode(false);
+      const doc = pdfDocRef.current;
+      let fallbackText = '';
+      if (doc) {
+        try {
+          const { spans, pageHeight } = await getPageRawSpans(doc, payload.pageNumber);
+          fallbackText = extractVectorTextInRect(spans, pageHeight, payload.rectPt);
+        } catch {
+          // vector fallback is best-effort
+        }
+      }
+      const key = [
+        docGenRef.current,
+        payload.pageNumber,
+        Math.round(payload.rectPt.left),
+        Math.round(payload.rectPt.top),
+        Math.round(payload.rectPt.width),
+        Math.round(payload.rectPt.height),
+      ].join(':');
+      setActiveFigure({
+        key,
+        previewDataUrl: payload.previewDataUrl,
+        caption: payload.caption,
+        pageTitle: docTitleRef.current,
+        fallbackText: fallbackText || undefined,
+        pageNumber: payload.pageNumber,
+      });
+    },
+    [getPageRawSpans],
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (snipMode) {
+        setSnipMode(false);
+      } else if (activeFigure) {
+        setActiveFigure(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [snipMode, activeFigure]);
 
   const scrollToPage = useCallback(
     (pageNum: number) => {
@@ -1020,6 +1115,8 @@ export default function App() {
         settings={settings}
         pagesToTranslate={pagesToTranslate}
         exportBusy={Boolean(exportJob)}
+        snipMode={snipMode}
+        onToggleSnipMode={handleToggleSnipMode}
         onScrollToPage={scrollToPage}
         onViewModeChange={handleViewModeChange}
         onScaleStep={(delta) =>
@@ -1054,6 +1151,22 @@ export default function App() {
             className="cursor-pointer rounded-md border border-blue-200 bg-white px-2 py-0.5 text-blue-700 hover:bg-blue-100"
           >
             {isZh ? '取消导出' : 'Cancel Export'}
+          </button>
+        </div>
+      )}
+
+      {snipMode && (
+        <div
+          data-testid="pdf-snip-banner"
+          className="jx-pdf-no-print flex shrink-0 items-center justify-between border-b border-blue-200 bg-blue-50/90 px-4 py-1.5 text-xs text-blue-900"
+        >
+          <span>{t('pdf.snipHint')}</span>
+          <button
+            type="button"
+            onClick={() => setSnipMode(false)}
+            className="cursor-pointer rounded-md border border-blue-200 bg-white px-2 py-0.5 font-medium text-blue-700 hover:bg-blue-100"
+          >
+            {t('common.cancel')}
           </button>
         </div>
       )}
@@ -1191,15 +1304,30 @@ export default function App() {
               viewMode={viewMode}
               record={pageRecords[pageNum]}
               canTranslate={Boolean(settings)}
+              snipMode={snipMode}
               forceRender={forceRenderPages.has(pageNum)}
               onRendered={handlePageRendered}
               onUnrendered={handlePageUnrendered}
               onPageVisible={handlePageVisible}
               onRetranslatePage={(p) => translatePage(p, true)}
               onRetryItem={retrySingleItem}
+              onAnalyzeFigure={handleAnalyzeFigure}
+              onRequestSnip={() => setSnipMode(true)}
             />
           ))}
         </main>
+      )}
+
+      {settings && activeFigure && (
+        <FigureExplainPanel
+          target={activeFigure}
+          settings={settings}
+          streamClient={getStreamClient()}
+          onClose={() => setActiveFigure(null)}
+          onStartResnip={() => {
+            setSnipMode(true);
+          }}
+        />
       )}
     </div>
   );

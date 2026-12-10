@@ -64,6 +64,91 @@ export function resolveLlmProfile(
   return settings.profiles.find(isProfileReady);
 }
 
+/**
+ * Heuristic check for whether a configured LLM profile natively accepts image inputs.
+ * Explicit user overrides (`settings.visionProfileId`) bypass this heuristic so custom internal
+ * gateway model names always work.
+ */
+export function isVisionCapableModel(profile: ProviderProfile | null | undefined): boolean {
+  if (!profile) return false;
+  const model = profile.model.trim().toLowerCase();
+  if (!model) return false;
+
+  // Explicitly text-only models (DeepSeek text/reasoner, legacy GPT-3.5, o1-mini, pure text embeddings)
+  if (/deepseek-(?:chat|reasoner|coder|r1|v2|v3)(?:$|[-_.:/\s])/.test(model)) return false;
+  if (/\/deepseek-(?:chat|reasoner|r1|v2|v3)(?:$|[-_.:/\s])/.test(model)) return false;
+  if (/\b(?:gpt-3\.5|o1-mini|text-embedding|bge-|e5-)/.test(model)) return false;
+
+  // Native multimodal protocol families (Claude 3/4, Gemini 1.5/2/3)
+  if (profile.apiFormat === 'gemini' || /(?:^|[/:_-])gemini(?:$|[/:_.-])/.test(model)) {
+    return true;
+  }
+  if (
+    profile.apiFormat === 'anthropic' ||
+    /(?:^|[/:_-])claude-(?:3|4|sonnet|opus|haiku)/.test(model)
+  ) {
+    return true;
+  }
+
+  // OpenAI & reasoning multimodal models
+  if (/(?:^|[/:_-])(?:gpt-(?:4o|4\.1|4\.5|5|4-turbo|4-vision)|chatgpt-4o)/.test(model)) {
+    return true;
+  }
+  if (/(?:^|[/:_-])(?:o1(?!-mini)|o3|o4)(?:$|[/:_.-])/.test(model)) {
+    return true;
+  }
+
+  // Open-weights / multi-provider vision models (Qwen-VL, DeepSeek-VL, GLM-4V, Llama 3.2 Vision / 4, Gemma 3, Pixtral, Kimi-VL, etc.)
+  if (
+    /(?:^|[/:_.-])(?:vl|vlm|vision|omni)(?:$|[/:_.\d-])/.test(model) ||
+    /qwen[\d.]*-?vl|qvq|glm-?4(?:\.\d)?v|deepseek-vl|kimi-vl|internvl|minicpm-v|llava|pixtral|gemma-?3|llama-?4|llama-?3\.2-(?:11|90)b|step-1v|grok-(?:2-vision|3|4)/.test(
+      model,
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+export interface ResolvedVisionProfile {
+  profile: ProviderProfile;
+  /** True when the profile supports (or was explicitly selected for) multimodal image inputs. */
+  isVision: boolean;
+  /** True when chosen explicitly via `settings.visionProfileId`. */
+  explicit: boolean;
+}
+
+/**
+ * Resolve the best LLM profile for figure / image understanding:
+ * 1. Explicit `settings.visionProfileId` if ready (trusted even for custom gateway model names).
+ * 2. Active profile if ready and vision-capable.
+ * 3. Any ready vision-capable profile in `settings.profiles`.
+ * 4. Fallback to any ready text LLM (`isVision: false`) so PDF vector-text fallback can still work.
+ */
+export function resolveVisionProfile(settings: UserSettings): ResolvedVisionProfile | null {
+  const ready = getReadyProfiles(settings);
+  if (ready.length === 0) return null;
+
+  if (settings.visionProfileId) {
+    const explicit = ready.find((p) => p.id === settings.visionProfileId);
+    if (explicit) return { profile: explicit, isVision: true, explicit: true };
+  }
+
+  const active = getActiveProfile(settings);
+  if (active && isProfileReady(active) && isVisionCapableModel(active)) {
+    return { profile: active, isVision: true, explicit: false };
+  }
+
+  const firstVision = ready.find(isVisionCapableModel);
+  if (firstVision) {
+    return { profile: firstVision, isVision: true, explicit: false };
+  }
+
+  const textFallback = resolveLlmProfile(settings);
+  return textFallback ? { profile: textFallback, isVision: false, explicit: false } : null;
+}
+
 /** Disambiguate duplicate profile names in compact selectors by appending the model name. */
 export function formatProfileOptionLabel(
   profile: ProviderProfile,

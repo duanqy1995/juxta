@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchProviderModels,
+  isVisionUnsupportedError,
   resolveDefaultTemperature,
   resolveEffectiveTemperature,
   streamChatCompletion,
@@ -13,7 +14,13 @@ import {
   buildProviderHeaders,
   parseHttpUrl,
 } from '@/lib/llm/transport';
-import { ThinkBlockFilter, parseSseChunk, protocolFor, stripThinkBlocks } from '@/lib/llm/protocols';
+import {
+  ThinkBlockFilter,
+  parseSseChunk,
+  protocolFor,
+  stripThinkBlocks,
+  type ChatMessage,
+} from '@/lib/llm/protocols';
 import type { ProviderProfile } from '@/types';
 
 describe('endpoint builders & SSRF / cleartext guards', () => {
@@ -495,5 +502,136 @@ describe('streamChatCompletion retries', () => {
       { stream: true, temperature: 0.2 },
     );
     expect((gemBody.generationConfig as Record<string, unknown>).temperature).toBe(0.6);
+  });
+
+  it('serializes multimodal image messages across OpenAI, Anthropic, and Gemini and avoids retrying vision 400 errors', async () => {
+    const multimodalMessages: ChatMessage[] = [
+      { role: 'system', content: 'Analyze diagram.' },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Summarize Figure 1.' },
+          { type: 'image', mimeType: 'image/jpeg', data: 'QUJDRA==' },
+        ],
+      },
+    ];
+
+    const openaiProfile: ProviderProfile = {
+      id: 'oa',
+      name: 'OpenAI',
+      apiFormat: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'sk-test',
+      model: 'gpt-4o-mini',
+    };
+    const anthropicProfile: ProviderProfile = {
+      id: 'ant',
+      name: 'Claude',
+      apiFormat: 'anthropic',
+      baseUrl: 'https://api.anthropic.com/v1',
+      apiKey: 'sk-ant-test',
+      model: 'claude-sonnet-4-20250514',
+    };
+    const geminiProfile: ProviderProfile = {
+      id: 'gem',
+      name: 'Gemini',
+      apiFormat: 'gemini',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+      apiKey: 'gem-key',
+      model: 'gemini-2.5-flash',
+    };
+
+    const oaBody = protocolFor(openaiProfile).buildBody(openaiProfile, multimodalMessages, {
+      stream: true,
+      temperature: 0.3,
+    });
+    expect(oaBody.messages).toEqual([
+      { role: 'system', content: 'Analyze diagram.' },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Summarize Figure 1.' },
+          { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,QUJDRA==' } },
+        ],
+      },
+    ]);
+
+    const antBody = protocolFor(anthropicProfile).buildBody(anthropicProfile, multimodalMessages, {
+      stream: true,
+      temperature: 0.3,
+    });
+    expect(antBody.system).toBe('Analyze diagram.');
+    expect(antBody.messages).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Summarize Figure 1.' },
+          {
+            type: 'image',
+            source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJDRA==' },
+          },
+        ],
+      },
+    ]);
+
+    const gemBody = protocolFor(geminiProfile).buildBody(geminiProfile, multimodalMessages, {
+      stream: true,
+      temperature: 0.3,
+    });
+    expect(gemBody.systemInstruction).toEqual({ parts: [{ text: 'Analyze diagram.' }] });
+    expect(gemBody.contents).toEqual([
+      {
+        role: 'user',
+        parts: [
+          { text: 'Summarize Figure 1.' },
+          { inlineData: { mimeType: 'image/jpeg', data: 'QUJDRA==' } },
+        ],
+      },
+    ]);
+
+    // Verify usage estimation handles multimodal messages and vision-unsupported 400 is not retried
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ choices: [{ message: { content: '图解完成' } }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ error: { message: 'unknown variant `image_url`, unsupported' } }),
+          {
+            status: 400,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    let capturedTokens = 0;
+    await streamChatCompletion({
+      profile: openaiProfile,
+      messages: multimodalMessages,
+      onDelta: () => {},
+      onUsage: (u) => {
+        capturedTokens = u.promptTokens;
+      },
+    });
+    expect(capturedTokens).toBeGreaterThanOrEqual(600);
+
+    let caughtErr: unknown;
+    try {
+      await streamChatCompletion({
+        profile: openaiProfile,
+        messages: multimodalMessages,
+        onDelta: () => {},
+      });
+    } catch (err) {
+      caughtErr = err;
+    }
+    expect(isVisionUnsupportedError(caughtErr)).toBe(true);
+    // Must not retry the vision-unsupported 400 as a sampling-param error
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

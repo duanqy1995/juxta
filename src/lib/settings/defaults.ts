@@ -251,6 +251,8 @@ export function createDefaultSettings(): UserSettings {
     selectionTriggerMode: 'icon',
     enableHoverTranslate: true,
     hoverTriggerKey: 'Alt',
+    enableImageExplain: true,
+    visionProfileId: '',
     translationMode: 'auto',
     freeEngine: 'microsoft',
     subtitle: {

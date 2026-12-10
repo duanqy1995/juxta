@@ -14,7 +14,14 @@ import {
   readBoundToggleShortcut,
 } from '@/lib/settings/defaults';
 import { onSettingsChanged, parseProfileImportHash } from '@/lib/settings/storage';
-import { isProfileReady, resolveEngine } from '@/lib/translation/engine';
+import {
+  formatProfileOptionLabel,
+  getReadyProfiles,
+  isProfileReady,
+  isVisionCapableModel,
+  resolveEngine,
+  resolveVisionProfile,
+} from '@/lib/translation/engine';
 import { formatUsageSummary } from '@/lib/translation/usage';
 import type {
   DisplayMode,
@@ -139,6 +146,8 @@ export default function App() {
   }
 
   const effectiveEngine = resolveEngine(settings);
+  const readyProfiles = getReadyProfiles(settings);
+  const resolvedVision = resolveVisionProfile(settings);
 
   const confirmHashImport = () => {
     if (!pendingHashImport || pendingHashImport.length === 0) return;
@@ -374,11 +383,15 @@ export default function App() {
         </SectionCard>
 
         <SectionCard
-          title={isZh ? '3. 网页轻交互（划词 & 悬停单段）' : '3. Micro-Interactions (Selection & Hover)'}
+          title={
+            isZh
+              ? '3. 网页轻交互（划词、悬停单段 & 论文读图）'
+              : '3. Micro-Interactions (Selection, Hover & Figures)'
+          }
           description={
             isZh
-              ? '无需整页翻译时，通过划词气泡与快捷键悬停单段按需翻译，零打扰更省 Token'
-              : 'Translate individual phrases or hovered paragraphs on demand without translating the entire page'
+              ? '无需整页翻译时，通过划词气泡、快捷键悬停单段与大图「读图」按需解读，零打扰更省 Token'
+              : 'Translate individual phrases, hovered paragraphs, or technical figures on demand without translating the entire page'
           }
         >
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -477,6 +490,70 @@ export default function App() {
                   />
                 </div>
               )}
+            </div>
+
+            <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:col-span-2">
+              <label className="flex cursor-pointer items-center justify-between gap-4">
+                <div>
+                  <div className="text-xs font-semibold text-slate-900">
+                    {isZh ? '论文图表 & 网页大图「读图」' : 'Figure & Large-Image Explain'}
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {isZh
+                      ? '悬停网页大图或论文插图时右上角出现「读图」入口，支持图解摘要与图内英文标签翻译；PDF 阅读器内置「框选读图」'
+                      : 'Show an Explain badge on large webpage figures for structured summary & in-figure label translation; also available in the PDF viewer'}
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.enableImageExplain}
+                  onChange={(e) =>
+                    void persist({ ...settings, enableImageExplain: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-blue-600"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 items-center gap-2 border-t border-slate-200/70 pt-3 sm:grid-cols-[160px_1fr]">
+                <label className="text-xs font-medium text-slate-700" htmlFor="jx-vision-profile">
+                  {isZh ? '读图视觉模型' : 'Vision Model'}
+                </label>
+                <div className="flex flex-col gap-1">
+                  <select
+                    id="jx-vision-profile"
+                    value={settings.visionProfileId || ''}
+                    onChange={(e) =>
+                      void persist({ ...settings, visionProfileId: e.target.value })
+                    }
+                    className="w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500"
+                  >
+                    <option value="">
+                      {isZh
+                        ? '自动选择已配置的视觉模型（推荐）'
+                        : 'Auto-select vision-capable profile (recommended)'}
+                    </option>
+                    {readyProfiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {formatProfileOptionLabel(p, readyProfiles)}
+                        {isVisionCapableModel(p)
+                          ? isZh
+                            ? '（视觉）'
+                            : ' (Vision)'
+                          : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-[11px] text-slate-500">
+                    {resolvedVision?.isVision
+                      ? isZh
+                        ? `当前生效视觉模型：${resolvedVision.profile.name} · ${resolvedVision.profile.model}`
+                        : `Active vision model: ${resolvedVision.profile.name} · ${resolvedVision.profile.model}`
+                      : isZh
+                        ? '尚未检测到多模态视觉模型（PDF 读图将自动尝试矢量文本兜底；添加 Gemini / GPT-4o / Claude / Qwen-VL 可获得完整识图）'
+                        : 'No vision-capable model detected yet (PDF figures fall back to embedded vector text; add Gemini, GPT-4o, Claude, or Qwen-VL for full visual reading)'}
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </SectionCard>

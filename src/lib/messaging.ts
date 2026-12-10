@@ -10,6 +10,7 @@ import type {
   BatchItemInput,
   DisplayMode,
   FetchModelsResult,
+  ImageActionMode,
   PageTranslationState,
   ProviderProfile,
   SubtitleSettings,
@@ -126,6 +127,20 @@ export type StreamPortRequest =
       targetLang: TargetLanguage;
     }
   | {
+      type: 'ANALYZE_IMAGE';
+      requestId: string;
+      mode: ImageActionMode;
+      /** Base64 data URL (cropped PDF canvas or same-origin/SVG webpage canvas). */
+      imageDataUrl?: string;
+      /** Remote http(s) image URL fetched in background to avoid webpage canvas CORS tainting. */
+      imageUrl?: string;
+      /** Optional PDF vector text extracted inside the selected region for text-only LLM fallback. */
+      fallbackText?: string;
+      caption?: string;
+      pageTitle?: string;
+      targetLang: TargetLanguage;
+    }
+  | {
       type: 'SEGMENT_SUBTITLES_LLM';
       requestId: string;
       text: string;
@@ -166,11 +181,13 @@ export type StreamPortEvent =
       requestId: string;
       usage?: UsageMetrics;
       engineLabel?: string;
+      fallbackMode?: 'vector-text';
     }
   | {
       type: 'TEXT_ERROR';
       requestId: string;
       error: string;
+      errorCode?: 'NO_VISION_LLM' | 'VISION_UNSUPPORTED';
     }
   | {
       type: 'SEGMENT_DONE';

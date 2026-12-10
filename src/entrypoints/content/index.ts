@@ -1,5 +1,6 @@
 import './style.css';
 import { createHoverTranslateController } from '@/entrypoints/content/hover-controller';
+import { createImagePopoverController } from '@/entrypoints/content/image-popover';
 import { createInputTranslatorController } from '@/entrypoints/content/input-translator';
 import { createNetflixSubtitleController } from '@/entrypoints/content/netflix-subtitle';
 import { PageTranslator } from '@/entrypoints/content/page-translator';
@@ -271,6 +272,7 @@ export default defineContentScript({
     };
 
     const selectionPopover = createSelectionPopoverController(effective(currentSettings));
+    const imagePopover = createImagePopoverController(effective(currentSettings));
     const hoverController = createHoverTranslateController(effective(currentSettings), (block) => {
       translator.toggleSingleBlock(block);
     });
@@ -323,6 +325,7 @@ export default defineContentScript({
         applySettings(next);
         const eff = effective(next);
         selectionPopover.updateSettings(eff);
+        imagePopover.updateSettings(eff);
         hoverController.updateSettings(eff);
         inputTranslator.updateSettings(eff);
         youtubeSubtitle?.updateSettings(eff);

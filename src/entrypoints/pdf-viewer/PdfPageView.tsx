@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
-import { getUiLocale } from '@/lib/i18n';
+import { getUiLocale, t } from '@/lib/i18n';
+import {
+  cropCanvasRegion,
+  detectFigureCandidates,
+  findNearestFigureCaption,
+  type PdfFigureCandidate,
+} from '@/lib/pdf/figure-crop';
+import type { PdfRect } from '@/lib/pdf/layout';
 import {
   PdfTranslatedBlock,
   type PageTranslationRecord,
@@ -9,6 +16,13 @@ import {
 } from './PdfTranslatedBlock';
 
 export type { PageTranslationRecord, PdfBlockTranslation, PdfViewMode };
+
+export interface PdfFigureSnipPayload {
+  pageNumber: number;
+  previewDataUrl: string;
+  rectPt: PdfRect;
+  caption?: string;
+}
 
 /** Hard ceiling per backing canvas side (~64 MB RGBA max) to prevent giant MediaBox GPU/RAM crashes. */
 const MAX_CANVAS_SIDE = 4096;
@@ -21,12 +35,15 @@ interface PdfPageViewProps {
   viewMode: PdfViewMode;
   record: PageTranslationRecord | undefined;
   canTranslate: boolean;
+  snipMode: boolean;
   forceRender?: boolean;
   onRendered?: (pageNumber: number) => void;
   onUnrendered?: (pageNumber: number) => void;
   onPageVisible: (pageNumber: number) => void;
   onRetranslatePage: (pageNumber: number) => void;
   onRetryItem: (pageNumber: number, item: PdfBlockTranslation) => void;
+  onAnalyzeFigure: (payload: PdfFigureSnipPayload) => void;
+  onRequestSnip: () => void;
 }
 
 function releaseCanvas(canvas: HTMLCanvasElement | null): void {
@@ -55,12 +72,15 @@ export function PdfPageView({
   viewMode,
   record,
   canTranslate,
+  snipMode,
   forceRender = false,
   onRendered,
   onUnrendered,
   onPageVisible,
   onRetranslatePage,
   onRetryItem,
+  onAnalyzeFigure,
+  onRequestSnip,
 }: PdfPageViewProps) {
   const isZh = getUiLocale() === 'zh-CN';
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -80,6 +100,8 @@ export function PdfPageView({
     width: Math.round(595 * scale),
     height: Math.round(842 * scale),
   });
+  const [snipBox, setSnipBox] = useState<PdfRect | null>(null);
+  const snipOverlayRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const el = rowRef.current;
@@ -217,6 +239,166 @@ export function PdfPageView({
 
   const items = record?.items ?? [];
   const doneCount = items.filter((i) => i.status === 'done').length;
+
+  const figureCandidates = useMemo<PdfFigureCandidate[]>(() => {
+    if (items.length === 0 || scale <= 0) return [];
+    return detectFigureCandidates(
+      items.map((it) => it.block),
+      pageSize.width / scale,
+      pageSize.height / scale,
+    );
+  }, [items, pageSize.width, pageSize.height, scale]);
+
+  const getPrimaryCanvas = () =>
+    viewMode === 'dual' ? leftCanvasRef.current : rightCanvasRef.current;
+
+  const handleQuickFigureClick = (candidate: PdfFigureCandidate) => {
+    const canvas = getPrimaryCanvas();
+    if (!canvas || !candidate.cropRect) {
+      onRequestSnip();
+      return;
+    }
+    const cssRect: PdfRect = {
+      left: candidate.cropRect.left * scale,
+      top: candidate.cropRect.top * scale,
+      width: candidate.cropRect.width * scale,
+      height: candidate.cropRect.height * scale,
+    };
+    const dataUrl = cropCanvasRegion(canvas, cssRect);
+    if (!dataUrl) {
+      onRequestSnip();
+      return;
+    }
+    onAnalyzeFigure({
+      pageNumber,
+      previewDataUrl: dataUrl,
+      rectPt: candidate.cropRect,
+      caption: candidate.captionText,
+    });
+  };
+
+  const handleSnipPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!snipMode || event.button !== 0 || !snipOverlayRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const bounds = snipOverlayRef.current.getBoundingClientRect();
+    const clampX = (clientX: number) => Math.max(0, Math.min(bounds.width, clientX - bounds.left));
+    const clampY = (clientY: number) => Math.max(0, Math.min(bounds.height, clientY - bounds.top));
+    const startX = clampX(event.clientX);
+    const startY = clampY(event.clientY);
+
+    let currentRect: PdfRect = { left: startX, top: startY, width: 0, height: 0 };
+    setSnipBox(currentRect);
+
+    const onMove = (e: PointerEvent) => {
+      const curX = clampX(e.clientX);
+      const curY = clampY(e.clientY);
+      currentRect = {
+        left: Math.min(startX, curX),
+        top: Math.min(startY, curY),
+        width: Math.abs(curX - startX),
+        height: Math.abs(curY - startY),
+      };
+      setSnipBox(currentRect);
+    };
+
+    const finish = () => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', finish, true);
+      window.removeEventListener('pointercancel', finish, true);
+      const finalRect = currentRect;
+      setSnipBox(null);
+
+      if (finalRect.width < 24 || finalRect.height < 24) return;
+      const canvas = getPrimaryCanvas();
+      if (!canvas) return;
+      const dataUrl = cropCanvasRegion(canvas, finalRect);
+      if (!dataUrl) return;
+
+      const rectPt: PdfRect = {
+        left: finalRect.left / scale,
+        top: finalRect.top / scale,
+        width: finalRect.width / scale,
+        height: finalRect.height / scale,
+      };
+      const caption = findNearestFigureCaption(
+        items.map((it) => it.block),
+        rectPt,
+      );
+      onAnalyzeFigure({
+        pageNumber,
+        previewDataUrl: dataUrl,
+        rectPt,
+        caption: caption || undefined,
+      });
+    };
+
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', finish, true);
+    window.addEventListener('pointercancel', finish, true);
+  };
+
+  const renderFigureOverlay = () => (
+    <>
+      {!snipMode && rendered && figureCandidates.length > 0 && (
+        <div className="jx-pdf-no-print pointer-events-none absolute inset-0 z-30">
+          {figureCandidates.map((cand) => {
+            const topPx = Math.max(4, cand.captionRect.top * scale - 22);
+            const leftPx = Math.max(
+              4,
+              Math.min(
+                pageSize.width - 78,
+                (cand.captionRect.left + cand.captionRect.width) * scale - 64,
+              ),
+            );
+            return (
+              <button
+                key={cand.captionBlockIndex}
+                type="button"
+                data-figure-quick={cand.label}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleQuickFigureClick(cand);
+                }}
+                title={`${cand.label} · ${t('pdf.figureQuickTitle')}`}
+                style={{ left: leftPx, top: topPx }}
+                className="pointer-events-auto absolute inline-flex cursor-pointer items-center gap-1 rounded-full border border-blue-200/90 bg-white/95 px-2 py-0.5 text-[11px] font-semibold text-blue-700 shadow-xs backdrop-blur-xs transition hover:border-blue-500 hover:bg-blue-600 hover:text-white"
+              >
+                <span>✦</span>
+                <span>{t('pdf.figureQuickBtn')}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {snipMode && rendered && (
+        <div
+          ref={snipOverlayRef}
+          data-testid={`pdf-snip-overlay-${pageNumber}`}
+          onPointerDown={handleSnipPointerDown}
+          className="jx-pdf-no-print absolute inset-0 z-40 cursor-crosshair bg-blue-500/4 select-none"
+        >
+          {snipBox && snipBox.width > 2 && snipBox.height > 2 && (
+            <div
+              style={{
+                left: snipBox.left,
+                top: snipBox.top,
+                width: snipBox.width,
+                height: snipBox.height,
+              }}
+              className="pointer-events-none absolute rounded-xs border-2 border-dashed border-blue-600 bg-blue-500/12 shadow-sm"
+            >
+              <span className="absolute right-1 bottom-1 rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                {Math.round(snipBox.width)} × {Math.round(snipBox.height)}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
 
   if (viewMode === 'reflow') {
     return (
@@ -416,6 +598,7 @@ export function PdfPageView({
                 );
               })}
             </div>
+            {renderFigureOverlay()}
           </div>
         )}
 
@@ -445,6 +628,7 @@ export function PdfPageView({
               />
             ))}
           </div>
+          {viewMode === 'translated-only' && renderFigureOverlay()}
         </div>
       </div>
     </section>

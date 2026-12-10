@@ -25,6 +25,8 @@ interface PdfToolbarProps {
   settings: UserSettings | null;
   pagesToTranslate: number;
   exportBusy: boolean;
+  snipMode: boolean;
+  onToggleSnipMode: () => void;
   onScrollToPage: (pageNumber: number) => void;
   onViewModeChange: (mode: PdfViewMode) => void;
   onScaleStep: (delta: number) => void;
@@ -48,6 +50,8 @@ export function PdfToolbar({
   settings,
   pagesToTranslate,
   exportBusy,
+  snipMode,
+  onToggleSnipMode,
   onScrollToPage,
   onViewModeChange,
   onScaleStep,
@@ -157,6 +161,24 @@ export function PdfToolbar({
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            data-testid="pdf-snip-btn"
+            onClick={onToggleSnipMode}
+            title={t('pdf.snipHint')}
+            className={`flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+              snipMode
+                ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                : 'border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100'
+            }`}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+              <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+            </svg>
+            <span>{snipMode ? t('pdf.snipActive') : t('pdf.snipButton')}</span>
+          </button>
 
           {viewMode !== 'reflow' && (
             <>

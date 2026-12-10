@@ -4,9 +4,39 @@ import type {
   ProviderProfile,
 } from '@/types';
 
-export interface ChatMessage {
+export type ImageMimeType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+
+export type ChatContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image'; mimeType: ImageMimeType; data: string };
+
+export interface TextChatMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
+}
+
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string | ChatContentPart[];
+}
+
+export function extractMessageText(content: ChatMessage['content']): string {
+  if (typeof content === 'string') return content;
+  return content
+    .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
+    .map((p) => p.text)
+    .join('\n');
+}
+
+export function countMessageImages(messages: readonly ChatMessage[]): number {
+  let count = 0;
+  for (const m of messages) {
+    if (!Array.isArray(m.content)) continue;
+    for (const part of m.content) {
+      if (part.type === 'image') count++;
+    }
+  }
+  return count;
 }
 
 export interface TokenUsage {
@@ -58,16 +88,53 @@ function extraBodyOf(profile: ProviderProfile): Record<string, unknown> {
 
 function splitSystem(messages: ChatMessage[]): {
   system: string;
-  conversation: Array<{ role: 'user' | 'assistant'; content: string }>;
+  conversation: Array<{ role: 'user' | 'assistant'; content: string | ChatContentPart[] }>;
 } {
   const system: string[] = [];
-  const conversation: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+  const conversation: Array<{ role: 'user' | 'assistant'; content: string | ChatContentPart[] }> = [];
   for (const m of messages) {
-    if (m.role === 'system') system.push(m.content);
+    if (m.role === 'system') system.push(extractMessageText(m.content));
     else conversation.push({ role: m.role, content: m.content });
   }
   if (conversation.length === 0) conversation.push({ role: 'user', content: system.join('\n') || 'OK' });
   return { system: system.join('\n\n'), conversation };
+}
+
+function toOpenAiContent(content: ChatMessage['content']): unknown {
+  if (typeof content === 'string') return content;
+  return content.map((part) =>
+    part.type === 'text'
+      ? { type: 'text', text: part.text }
+      : {
+          type: 'image_url',
+          image_url: { url: `data:${part.mimeType};base64,${part.data}` },
+        },
+  );
+}
+
+function toAnthropicContent(content: ChatMessage['content']): unknown {
+  if (typeof content === 'string') return content;
+  return content.map((part) =>
+    part.type === 'text'
+      ? { type: 'text', text: part.text }
+      : {
+          type: 'image',
+          source: {
+            type: 'base64',
+            media_type: part.mimeType,
+            data: part.data,
+          },
+        },
+  );
+}
+
+function toGeminiParts(content: ChatMessage['content']): Array<Record<string, unknown>> {
+  if (typeof content === 'string') return [{ text: content }];
+  return content.map((part) =>
+    part.type === 'text'
+      ? { text: part.text }
+      : { inlineData: { mimeType: part.mimeType, data: part.data } },
+  );
 }
 
 function num(value: unknown): number | undefined {
@@ -107,7 +174,10 @@ const openai: ProtocolAdapter = {
     const body: Record<string, unknown> = {
       ...extraBodyOf(profile),
       model: profile.model.trim(),
-      messages,
+      messages: messages.map((m) => ({
+        role: m.role,
+        content: toOpenAiContent(m.content),
+      })),
       stream: options.stream,
     };
     if (!options.omitSamplingParams) {
@@ -166,7 +236,10 @@ const anthropic: ProtocolAdapter = {
       model: profile.model.trim(),
       // Anthropic Messages API mandates max_tokens
       max_tokens: options.maxTokens ?? 4096,
-      messages: conversation,
+      messages: conversation.map((m) => ({
+        role: m.role,
+        content: toAnthropicContent(m.content),
+      })),
       stream: options.stream,
     };
     if (system) body.system = system;
@@ -221,7 +294,7 @@ const gemini: ProtocolAdapter = {
       ...extra,
       contents: conversation.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }],
+        parts: toGeminiParts(m.content),
       })),
     };
     if (system) body.systemInstruction = { parts: [{ text: system }] };

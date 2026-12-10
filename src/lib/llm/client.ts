@@ -18,6 +18,8 @@ import {
 } from '@/lib/llm/transport';
 import {
   ThinkBlockFilter,
+  countMessageImages,
+  extractMessageText,
   mergeTokenUsage,
   parseSseChunk,
   protocolFor,
@@ -99,10 +101,17 @@ export interface StreamCompletionUsage extends TokenUsage {
 }
 
 function rejectsSamplingParams(err: unknown): boolean {
-  return (
-    err instanceof HttpError &&
-    err.status === 400 &&
-    /temperature|max_tokens|max_completion_tokens|unsupported/i.test(err.detail ?? '')
+  if (!(err instanceof HttpError) || err.status !== 400) return false;
+  const detail = err.detail ?? '';
+  if (/image_url|image|vision|multimodal|media_type|inline_?data/i.test(detail)) return false;
+  return /temperature|max_tokens|max_completion_tokens|unsupported/i.test(detail);
+}
+
+export function isVisionUnsupportedError(err: unknown): boolean {
+  if (!(err instanceof HttpError) || (err.status !== 400 && err.status !== 422)) return false;
+  const detail = err.detail ?? '';
+  return /image_url|vision|multimodal|media_type|inline_?data|does not support.*image|unknown variant `image|cannot read.*image|image input/i.test(
+    detail,
   );
 }
 
@@ -268,7 +277,9 @@ export async function streamChatCompletion(options: StreamCompletionOptions): Pr
       });
       if (onUsage) {
         const final = usage ?? {
-          promptTokens: estimateTextTokens(messages.map((m) => m.content).join('\n')),
+          promptTokens:
+            estimateTextTokens(messages.map((m) => extractMessageText(m.content)).join('\n')) +
+            countMessageImages(messages) * 600,
           completionTokens: estimateTextTokens(emittedText),
           totalTokens: 0,
         };

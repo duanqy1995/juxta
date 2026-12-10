@@ -5,12 +5,14 @@ import {
   getEngineScopeKey,
   getReadyProfiles,
   getSelectedEngineOptionValue,
+  isVisionCapableModel,
   resolveEngine,
   resolveEngineSelectionPatch,
   resolveLlmProfile,
+  resolveVisionProfile,
 } from '@/lib/translation/engine';
 import { createDefaultSettings } from '@/lib/settings/defaults';
-import { normalizeSettings } from '@/lib/settings/storage';
+import { applySitePolicyToSettings, normalizeSettings } from '@/lib/settings/storage';
 import type { ProviderProfile, UserSettings } from '@/types';
 
 const sampleOpenRouter: ProviderProfile = {
@@ -217,5 +219,94 @@ describe('resolveEngine', () => {
       patch: {},
       needsKeySetup: true,
     });
+  });
+
+  it('detects vision-capable models and resolves vision profiles with explicit override and text fallback', () => {
+    const dsChat: ProviderProfile = {
+      ...sampleDeepSeek,
+      id: 'ds-chat',
+      hasApiKey: true,
+      model: 'deepseek-chat',
+    };
+    const gemFlash: ProviderProfile = {
+      id: 'gem-flash',
+      name: 'Gemini',
+      apiFormat: 'gemini',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+      apiKey: '',
+      hasApiKey: true,
+      model: 'gemini-2.5-flash',
+    };
+    const customGw: ProviderProfile = {
+      id: 'corp-gw',
+      name: 'Internal Gateway',
+      apiFormat: 'openai',
+      baseUrl: 'https://gateway.example.com/v1',
+      apiKey: '',
+      hasApiKey: true,
+      model: 'internal-multimodal-v1',
+    };
+    const qwenVl: ProviderProfile = {
+      ...customGw,
+      id: 'qwen-vl',
+      model: 'qwen/qwen2.5-vl-72b-instruct',
+    };
+
+    expect(isVisionCapableModel(dsChat)).toBe(false);
+    expect(isVisionCapableModel({ ...dsChat, model: 'deepseek/deepseek-v3.2' })).toBe(false);
+    expect(isVisionCapableModel({ ...dsChat, model: 'deepseek-reasoner' })).toBe(false);
+    expect(isVisionCapableModel(gemFlash)).toBe(true);
+    expect(isVisionCapableModel(qwenVl)).toBe(true);
+    expect(isVisionCapableModel({ ...customGw, model: 'gpt-4.1-mini' })).toBe(true);
+    expect(isVisionCapableModel({ ...customGw, model: 'claude-sonnet-4-20250514' })).toBe(true);
+    expect(isVisionCapableModel(customGw)).toBe(false);
+
+    // No profiles -> null
+    expect(resolveVisionProfile(createDefaultSettings())).toBeNull();
+
+    // Only DeepSeek -> falls back to text LLM (isVision: false)
+    const onlyDeepSeek: UserSettings = {
+      ...createDefaultSettings(),
+      activeProfileId: dsChat.id,
+      profiles: [dsChat],
+    };
+    expect(resolveVisionProfile(onlyDeepSeek)).toEqual({
+      profile: dsChat,
+      isVision: false,
+      explicit: false,
+    });
+
+    // DeepSeek active + Gemini configured -> auto-selects Gemini for vision
+    const dsPlusGem: UserSettings = {
+      ...createDefaultSettings(),
+      activeProfileId: dsChat.id,
+      profiles: [dsChat, gemFlash, customGw],
+    };
+    expect(resolveVisionProfile(dsPlusGem)).toEqual({
+      profile: gemFlash,
+      isVision: true,
+      explicit: false,
+    });
+
+    // Explicit visionProfileId trusts custom gateway model name
+    const explicitCustom: UserSettings = {
+      ...dsPlusGem,
+      visionProfileId: customGw.id,
+    };
+    expect(resolveVisionProfile(explicitCustom)).toEqual({
+      profile: customGw,
+      isVision: true,
+      explicit: true,
+    });
+
+    // normalizeSettings clears dangling visionProfileId and sitePolicy 'never' disables image explain
+    const normalized = normalizeSettings({
+      ...explicitCustom,
+      visionProfileId: 'deleted-id',
+      sitePolicies: { 'example.com': 'never' },
+    });
+    expect(normalized.visionProfileId).toBe('');
+    expect(normalized.enableImageExplain).toBe(true);
+    expect(applySitePolicyToSettings(normalized, 'example.com').enableImageExplain).toBe(false);
   });
 });
