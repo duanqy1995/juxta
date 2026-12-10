@@ -57,6 +57,7 @@ import {
   resolveLlmProfile,
   resolveVisionProfile,
 } from '@/lib/translation/engine';
+import { buildHookPromptMessages } from '@/lib/translation/hook-prompt';
 import {
   buildImageActionMessages,
   buildVectorFallbackImageMessages,
@@ -89,6 +90,8 @@ const MAX_BATCH_ITEMS = 60;
 const MAX_ITEM_CHARS = 10_000;
 const MAX_BATCH_CHARS = 45_000;
 const MAX_SEGMENT_CHARS = 16_000;
+const MAX_HOOK_TEXT_CHARS = 24_000;
+const MAX_HOOK_PROMPT_CHARS = 4_000;
 const MAX_MISSING_RETRIES = 3;
 
 function safePostMessage(port: chrome.runtime.Port, event: StreamPortEvent): void {
@@ -835,6 +838,78 @@ export default defineBackground(() => {
               }
               throw err;
             }
+
+            if (!signal.aborted) {
+              safePostMessage(port, {
+                type: 'TEXT_DONE',
+                requestId: msg.requestId,
+                engineLabel: llmLabel,
+              });
+            }
+          } finally {
+            release();
+          }
+        });
+        return;
+      }
+
+      if (msg.type === 'RUN_HOOK_PROMPT') {
+        runPortTask(msg.requestId, 'TEXT_ERROR', async (signal) => {
+          const prompt = typeof msg.prompt === 'string' ? msg.prompt.trim() : '';
+          const text = typeof msg.text === 'string' ? msg.text.trim() : '';
+          if (!prompt || !text) {
+            throw new SafeUserError(t('hooks.emptyContent'));
+          }
+          if (prompt.length > MAX_HOOK_PROMPT_CHARS || text.length > MAX_HOOK_TEXT_CHARS) {
+            throw new SafeUserError(t('error.page.tooLarge'));
+          }
+
+          const targetLang = validateTargetLang(msg.targetLang);
+          const settings = await loadSettingsWithSecrets();
+          if (senderHost && getSitePolicy(settings, senderHost) === 'never') {
+            throw new SafeUserError(t('error.cancelled'));
+          }
+
+          const engine = resolveEngine(settings);
+          const llmProfile = engine.kind === 'llm' ? engine.profile : resolveLlmProfile(settings);
+          if (!llmProfile) {
+            throw new SafeUserError(t('error.noLlm'));
+          }
+
+          const release = await auxiliaryLlmSemaphore.acquire(2, signal);
+          try {
+            const messages = buildHookPromptMessages({
+              prompt,
+              text,
+              pageTitle: typeof msg.pageTitle === 'string' ? msg.pageTitle : undefined,
+              heading: typeof msg.heading === 'string' ? msg.heading : undefined,
+              caption: typeof msg.caption === 'string' ? msg.caption : undefined,
+              targetLang,
+              glossary: settings.glossary,
+            });
+            const llmLabel = `${llmProfile.name} · ${llmProfile.model}`;
+
+            await streamChatCompletion({
+              profile: llmProfile,
+              messages,
+              temperature: resolveDefaultTemperature(llmProfile, 'explain'),
+              signal,
+              onUsage(u) {
+                globalUsageStore.record({
+                  ...u,
+                  requests: 1,
+                  engineLabel: llmLabel,
+                  isFreeEngine: false,
+                });
+              },
+              onDelta(delta) {
+                safePostMessage(port, {
+                  type: 'TEXT_DELTA',
+                  requestId: msg.requestId,
+                  delta,
+                });
+              },
+            });
 
             if (!signal.aborted) {
               safePostMessage(port, {

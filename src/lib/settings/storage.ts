@@ -1,3 +1,8 @@
+import {
+  MAX_READING_HOOK_RULES,
+  createDefaultReadingHooksSettings,
+  sanitizeHookRule,
+} from '@/lib/hooks/presets';
 import { SafeUserError } from '@/lib/http';
 import { t } from '@/lib/i18n';
 import { endpointOrigin, isLoopbackUrl, isSensitiveHeaderEntry, parseHttpUrl } from '@/lib/llm/transport';
@@ -17,6 +22,8 @@ import {
   type GlossaryEntry,
   type InputTranslateSettings,
   type ProviderProfile,
+  type ReadingHookRule,
+  type ReadingHooksSettings,
   type SitePolicy,
   type SubtitleSettings,
   type UserSettings,
@@ -241,6 +248,35 @@ export function normalizeSettings(raw: Partial<UserSettings> | undefined): UserS
     targetLang: pickEnum(rawInput.targetLang, TARGET_LANGUAGE_IDS, defaults.inputTranslate.targetLang),
   };
 
+  const defaultHooks = createDefaultReadingHooksSettings();
+  const rawHooks: Partial<ReadingHooksSettings> | undefined = raw.readingHooks;
+  const hookRules: ReadingHookRule[] = Array.isArray(rawHooks?.rules)
+    ? rawHooks.rules
+        .slice(0, MAX_READING_HOOK_RULES)
+        .map((r, i) => sanitizeHookRule(r, i))
+        .filter((r): r is ReadingHookRule => r !== null)
+    : defaultHooks.rules;
+  const bridgeDomains = Array.isArray(rawHooks?.userscriptBridgeDomains)
+    ? Array.from(
+        new Set(
+          rawHooks.userscriptBridgeDomains
+            .filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
+            .map((d) => normalizeHostname(d.replace(/^https?:\/\//i, '').split('/')[0]))
+            .filter((d) => d === '*' || isSafeRecordKey(d)),
+        ),
+      ).slice(0, 100)
+    : defaultHooks.userscriptBridgeDomains;
+
+  const readingHooks: ReadingHooksSettings = {
+    enabled: pickBool(rawHooks?.enabled, defaultHooks.enabled),
+    rules: hookRules,
+    enableUserscriptBridge: pickBool(
+      rawHooks?.enableUserscriptBridge,
+      defaultHooks.enableUserscriptBridge,
+    ),
+    userscriptBridgeDomains: bridgeDomains,
+  };
+
   return {
     activeProfileId,
     profiles: validProfiles,
@@ -261,6 +297,7 @@ export function normalizeSettings(raw: Partial<UserSettings> | undefined): UserS
     sitePolicies,
     glossary,
     inputTranslate,
+    readingHooks,
   };
 }
 
@@ -549,6 +586,7 @@ export function applySitePolicyToSettings(settings: UserSettings, hostname: stri
     enableImageExplain: false,
     subtitle: { ...settings.subtitle, enabled: false },
     inputTranslate: { ...settings.inputTranslate, enabled: false },
+    readingHooks: { ...settings.readingHooks, enabled: false, enableUserscriptBridge: false },
   };
 }
 

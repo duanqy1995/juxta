@@ -4,6 +4,7 @@ import { createImagePopoverController } from '@/entrypoints/content/image-popove
 import { createInputTranslatorController } from '@/entrypoints/content/input-translator';
 import { createNetflixSubtitleController } from '@/entrypoints/content/netflix-subtitle';
 import { PageTranslator } from '@/entrypoints/content/page-translator';
+import { createReadingHooksController } from '@/entrypoints/content/reading-hooks';
 import { createSelectionPopoverController } from '@/entrypoints/content/selection-popover';
 import { UI_FONT_STACK, mountShadowHost } from '@/entrypoints/content/shadow-ui';
 import { createYouTubeSubtitleController } from '@/entrypoints/content/youtube-subtitle';
@@ -273,6 +274,7 @@ export default defineContentScript({
 
     const selectionPopover = createSelectionPopoverController(effective(currentSettings));
     const imagePopover = createImagePopoverController(effective(currentSettings));
+    const readingHooks = createReadingHooksController(effective(currentSettings));
     const hoverController = createHoverTranslateController(effective(currentSettings), (block) => {
       translator.toggleSingleBlock(block);
     });
@@ -326,6 +328,7 @@ export default defineContentScript({
         const eff = effective(next);
         selectionPopover.updateSettings(eff);
         imagePopover.updateSettings(eff);
+        readingHooks.updateSettings(eff);
         hoverController.updateSettings(eff);
         inputTranslator.updateSettings(eff);
         youtubeSubtitle?.updateSettings(eff);

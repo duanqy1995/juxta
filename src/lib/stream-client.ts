@@ -66,6 +66,17 @@ export interface ImageActionResult extends BatchResult {
   fallbackMode?: 'vector-text';
 }
 
+export interface HookPromptOptions {
+  prompt: string;
+  text: string;
+  pageTitle?: string;
+  heading?: string;
+  caption?: string;
+  targetLang: TargetLanguage;
+  signal?: AbortSignal;
+  onDelta: (delta: string) => void;
+}
+
 export class ImageActionError extends Error {
   readonly code?: 'NO_VISION_LLM' | 'VISION_UNSUPPORTED';
 
@@ -98,6 +109,7 @@ export interface StreamClient {
   translateBatch(options: BatchRequestOptions): Promise<BatchResult>;
   streamTextAction(options: TextActionOptions): Promise<BatchResult>;
   streamImageAction(options: ImageActionOptions): Promise<ImageActionResult>;
+  streamHookPrompt(options: HookPromptOptions): Promise<BatchResult>;
   segmentSubtitles(options: SubtitleSegmentOptions): Promise<SubtitleSegmentResult>;
   cancelAll(): void;
   dispose(): void;
@@ -285,6 +297,32 @@ export function createStreamClient(
             });
           } else if (event.type === 'TEXT_ERROR') {
             reject(new ImageActionError(event.error, event.errorCode));
+          }
+        },
+      );
+    },
+
+    streamHookPrompt(opts) {
+      return runRequest<BatchResult>(
+        'jx-hook',
+        opts.signal,
+        (requestId) => ({
+          type: 'RUN_HOOK_PROMPT',
+          requestId,
+          prompt: opts.prompt,
+          text: opts.text,
+          pageTitle: opts.pageTitle,
+          heading: opts.heading,
+          caption: opts.caption,
+          targetLang: opts.targetLang,
+        }),
+        (event, resolve, reject) => {
+          if (event.type === 'TEXT_DELTA') {
+            opts.onDelta(event.delta);
+          } else if (event.type === 'TEXT_DONE') {
+            resolve({ usage: event.usage, engineLabel: event.engineLabel });
+          } else if (event.type === 'TEXT_ERROR') {
+            reject(new Error(event.error));
           }
         },
       );

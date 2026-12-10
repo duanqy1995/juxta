@@ -22,6 +22,9 @@ export type TextActionMode = (typeof TEXT_ACTION_MODES)[number];
 export const IMAGE_ACTION_MODES = ['summary', 'translate'] as const;
 export type ImageActionMode = (typeof IMAGE_ACTION_MODES)[number];
 
+export const HOOK_EXTRACTOR_MODES = ['section', 'table', 'outline', 'text'] as const;
+export type HookExtractorMode = (typeof HOOK_EXTRACTOR_MODES)[number];
+
 export const FREE_ENGINE_IDS = ['microsoft', 'google', 'chrome'] as const;
 export type FreeEngineId = (typeof FREE_ENGINE_IDS)[number];
 
@@ -106,6 +109,35 @@ export interface InputTranslateSettings {
   targetLang: TargetLanguage;
 }
 
+export interface ReadingHookRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** URL wildcard pattern matched against `hostname + pathname`, e.g. `arxiv.org/html/*` or `*`. */
+  urlPattern: string;
+  /** CSS selector matching the target content container (e.g. `section.ltx_section`, `figure.ltx_table`). */
+  selector: string;
+  /** Optional CSS selector inside the container where the subtle pill anchors (e.g. `:scope > .ltx_title`). */
+  anchorSelector?: string;
+  /** How content is extracted from the matched container. */
+  extractor: HookExtractorMode;
+  /** Short pill label rendered on the page (e.g. `总结本节`, `解读表格`). */
+  buttonLabel: string;
+  /** Prompt template supporting `{{text}}`, `{{title}}`, `{{heading}}`, `{{caption}}`, `{{targetLang}}`. */
+  promptTemplate: string;
+  /** Marks built-in presets that can be restored cleanly. */
+  builtIn?: boolean;
+}
+
+export interface ReadingHooksSettings {
+  enabled: boolean;
+  rules: ReadingHookRule[];
+  /** Opt-in bridge allowing Tampermonkey/Userscripts to trigger Juxta UI via `juxta:run` event. */
+  enableUserscriptBridge: boolean;
+  /** Allowed hostnames for the userscript bridge (e.g. `['arxiv.org']`). */
+  userscriptBridgeDomains: string[];
+}
+
 export interface SubtitleSettings {
   enabled: boolean;
   bilingual: boolean;
@@ -150,6 +182,7 @@ export interface UserSettings {
   sitePolicies: Record<string, SitePolicy>;
   glossary: GlossaryEntry[];
   inputTranslate: InputTranslateSettings;
+  readingHooks: ReadingHooksSettings;
 }
 
 export interface TranslationContext {

@@ -1,3 +1,4 @@
+import { createDefaultReadingHooksSettings } from '@/lib/hooks/presets';
 import { t } from '@/lib/i18n';
 import type {
   FloatingButtonMode,
@@ -271,5 +272,6 @@ export function createDefaultSettings(): UserSettings {
       triggerByTripleSpace: false,
       targetLang: 'en',
     },
+    readingHooks: createDefaultReadingHooksSettings(),
   };
 }

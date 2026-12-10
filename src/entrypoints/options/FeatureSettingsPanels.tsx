@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { SectionCard, ToggleCard } from '@/entrypoints/options/OptionPrimitives';
+import ReadingHooksPanel from '@/entrypoints/options/ReadingHooksPanel';
 import { getUiLocale, t } from '@/lib/i18n';
 import { TARGET_LANGUAGES } from '@/lib/settings/defaults';
 import { parseGlossaryLines } from '@/lib/translation/glossary';
@@ -62,11 +63,13 @@ export default function FeatureSettingsPanels({ settings, persist, persistDeboun
 
   return (
     <>
+      <ReadingHooksPanel settings={settings} persist={persist} />
+
       <SectionCard
         title={
           isZh
-            ? '4. 视频双语字幕（YouTube / Netflix）'
-            : '4. Video Bilingual Subtitles (YouTube & Netflix)'
+            ? '5. 视频双语字幕（YouTube / Netflix）'
+            : '5. Video Bilingual Subtitles (YouTube & Netflix)'
         }
         description={
           isZh
@@ -120,7 +123,7 @@ export default function FeatureSettingsPanels({ settings, persist, persistDeboun
       </SectionCard>
 
       <SectionCard
-        title={isZh ? '5. 输入框翻译' : '5. Input-Box Translation'}
+        title={isZh ? '6. 输入框翻译' : '6. Input-Box Translation'}
         description={
           isZh
             ? '在网页输入框中按 Option/Alt + T 将草稿原地译为目标语言（可选开启连按三下空格触发），支持一键撤销。'
@@ -178,7 +181,7 @@ export default function FeatureSettingsPanels({ settings, persist, persistDeboun
       </SectionCard>
 
       <SectionCard
-        title={isZh ? '6. 自定义术语表' : '6. Custom Glossary'}
+        title={isZh ? '7. 自定义术语表' : '7. Custom Glossary'}
         description={
           isZh
             ? '大模型翻译网页、字幕与 PDF 时强制遵循术语表（每行一条：source => target，# 开头为注释）。'
@@ -222,7 +225,7 @@ export default function FeatureSettingsPanels({ settings, persist, persistDeboun
       </SectionCard>
 
       <SectionCard
-        title={isZh ? '7. 按网站策略' : '7. Per-Site Rules'}
+        title={isZh ? '8. 按网站策略' : '8. Per-Site Rules'}
         description={
           isZh
             ? '可在工具栏弹窗中对任意网站设置「总是翻译」或「永不翻译」，在此集中管理。'

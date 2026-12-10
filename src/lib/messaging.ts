@@ -141,6 +141,16 @@ export type StreamPortRequest =
       targetLang: TargetLanguage;
     }
   | {
+      type: 'RUN_HOOK_PROMPT';
+      requestId: string;
+      prompt: string;
+      text: string;
+      pageTitle?: string;
+      heading?: string;
+      caption?: string;
+      targetLang: TargetLanguage;
+    }
+  | {
       type: 'SEGMENT_SUBTITLES_LLM';
       requestId: string;
       text: string;
