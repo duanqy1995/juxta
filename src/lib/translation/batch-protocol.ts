@@ -17,27 +17,49 @@ import type {
 export type { ChatMessage } from '@/lib/llm/protocols';
 export type { ItemUpdate } from '@/types';
 
-/** Loose open tag: `[[JX:N]]`, tolerating model-inserted spaces. */
-const OPEN_TAG_REGEX = /\[\s*\[\s*JX\s*:\s*(\d+)\s*\]\s*\]/;
-/** Loose close tag: `[[/JX:N]]`, `[ /JX:N]]`, `[[/JX: N]]`, etc. */
-const ANY_CLOSE_TAG_REGEX = /\[\s*\[?\s*\/\s*JX\s*:\s*(\d+)\s*\]\s*\]?/;
-/** Trailing prefix of a half-emitted tag (e.g. `"[[/JX:"`, `"[ /J"`), held back until complete. */
-const PARTIAL_TAG_TAIL_REGEX = /\[\s*\[?\s*\/?\s*(J(X(\s*:\s*\d*\s*\]?\s*)?)?)?$/;
+/**
+ * Canonical or mildly drifted open tag:
+ * - Canonical: `[[JX:N]]` (and whitespace variants like `[[ JX : 1 ]]`)
+ * - Drifted by high-temperature LLMs: `[[J:N]]`, `[[JXN]]`, `[[JX N]]`, `[[JN]]`, `[JX:N]]`
+ * Requires double closing brackets `]]` so split streaming tags like `[[JX:123]` are held back,
+ * and requires double opening brackets `[[` when `X` is dropped so prose like `[J1]` is untouched.
+ */
+const OPEN_TAG_REGEX =
+  /\[\s*\[\s*J(?:X)?\s*(?::\s*|\s*)(\d+)\s*\]\s*\]|\[\s*JX\s*:\s*(\d+)\s*\]\s*\]/i;
+/**
+ * Canonical or mildly drifted close tag:
+ * `[[/JX:N]]`, `[ /JX:N]]`, `[[/JX: N]]`, `[[/JXN]]`, `[[/J:N]]`, `[[/JN]]`, `[/JX:N]`, `[/J1]`, etc.
+ */
+const ANY_CLOSE_TAG_REGEX =
+  /\[\s*\[?\s*\/\s*J(?:X)?\s*(?::\s*|\s*)(\d+)\s*\]\s*\]?/i;
+/** Trailing prefix of a half-emitted tag (e.g. `"[[/JX:"`, `"[ /J"`, `"[[J:"`), held back until complete. */
+const PARTIAL_TAG_TAIL_REGEX =
+  /\[\s*\[?\s*\/?\s*(?:J(?:X)?(?:\s*(?::\s*|\s*)\d*\s*\]?\s*)?)?$/i;
+/** Matches any canonical or drifted open/close protocol marker for sanitization. */
+const PROTOCOL_MARKER_GLOBAL_REGEX =
+  /\[\s*\[?\s*\/\s*J(?:X)?\s*(?::\s*|\s*)\d+\s*\]\s*\]?|\[\s*\[\s*J(?:X)?\s*(?::\s*|\s*)\d+\s*\]\s*\]|\[\s*JX\s*:\s*\d+\s*\]\s*\]/gi;
+
+function extractOpenTagId(match: RegExpExecArray): number {
+  return Number(match[1] ?? match[2]);
+}
+
+function stripProtocolMarkersRaw(text: string): string {
+  return text.replace(PROTOCOL_MARKER_GLOBAL_REGEX, '');
+}
 
 /** Strip protocol markers so neither malicious page input nor malformed model output leaks or injects tags. */
 export function stripProtocolMarkers(text: string): string {
-  return text.replace(/\[\s*\[?\s*\/?\s*JX\s*:\s*\d+\s*\]\s*\]?/gi, '').trim();
+  return stripProtocolMarkersRaw(text).trim();
 }
 
 function sanitizeInputText(text: string): string {
-  return text.replace(/\[\s*\[?\s*\/?\s*JX\s*:\s*\d+\s*\]\s*\]?/gi, '');
+  return stripProtocolMarkersRaw(text);
 }
 
 function clipContext(text: string | undefined, max: number): string {
-  const cleaned = (text ?? '')
+  const cleaned = stripProtocolMarkersRaw(text ?? '')
     .replace(/\{\{\/?[CL]\d+\}\}/g, '')
     .replace(/<\/?context>/gi, '')
-    .replace(/\[\s*\[?\s*\/?\s*JX\s*:\s*\d+\s*\]\s*\]?/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
   return cleaned.length > max ? `${cleaned.slice(0, max)}…` : cleaned;
@@ -61,7 +83,7 @@ export function buildBatchTranslationMessages(
   const systemPrompt = [
     roleInstruction,
     'Strict output rules:',
-    '1. Output ONLY the translated [[JX:N]]...[[/JX:N]] blocks in the same order with matching numeric IDs.',
+    '1. Output ONLY the translated [[JX:N]]...[[/JX:N]] blocks in the same order with matching numeric IDs; preserve the exact [[JX:N]] and [[/JX:N]] spelling and never repeat or invent tags inside a block.',
     '2. Do NOT add explanations, markdown code fences, or extra text outside the [[JX:N]] blocks.',
     '3. Keep code placeholders like {{C0}}, {{C1}} completely untouched and place them naturally.',
     '4. For inline link pairs like {{L0}}text{{/L0}}, translate the text inside and keep the exact {{L0}}...{{/L0}} wrapper.',
@@ -212,7 +234,7 @@ export class BatchStreamParser {
         }
 
         this.sawAnyTag = true;
-        const id = Number(match[1]);
+        const id = extractOpenTagId(match);
         this.buffer = this.buffer.slice(match.index + match[0].length);
         if (this.expectedIds.has(id) && !this.completedIds.has(id)) {
           this.currentId = id;
@@ -224,6 +246,26 @@ export class BatchStreamParser {
 
       const close = ANY_CLOSE_TAG_REGEX.exec(this.buffer);
       const nextOpen = OPEN_TAG_REGEX.exec(this.buffer);
+      if (nextOpen && (!close || nextOpen.index < close.index)) {
+        const nextId = extractOpenTagId(nextOpen);
+        const isNextValidBlock =
+          nextId !== this.currentId &&
+          this.expectedIds.has(nextId) &&
+          !this.completedIds.has(nextId);
+        if (!isNextValidBlock) {
+          // Hallucinated/duplicate open tag (e.g. `[[J:1]]` emitted mid-paragraph inside active block 1):
+          // strip the stray tag in place and keep accumulating the current block's remaining text.
+          this.currentText += this.buffer.slice(0, nextOpen.index);
+          this.buffer = this.buffer.slice(nextOpen.index + nextOpen[0].length);
+          const displayText = stripProtocolMarkersRaw(this.currentText).trimStart();
+          if (displayText && displayText !== this.lastEmittedText) {
+            this.lastEmittedText = displayText;
+            updates.push({ id: this.currentId, text: displayText, done: false });
+          }
+          continue;
+        }
+      }
+
       const boundary =
         close && (!nextOpen || close.index <= nextOpen.index)
           ? { index: close.index, length: close[0].length }
@@ -242,7 +284,7 @@ export class BatchStreamParser {
       if (safe.length > 0) {
         this.currentText += safe;
         this.buffer = held;
-        const displayText = this.currentText.trimStart();
+        const displayText = stripProtocolMarkersRaw(this.currentText).trimStart();
         if (displayText && displayText !== this.lastEmittedText) {
           this.lastEmittedText = displayText;
           updates.push({ id: this.currentId, text: displayText, done: false });

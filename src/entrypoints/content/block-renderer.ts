@@ -138,6 +138,22 @@ export function mountBlockLoading(
   transEl.textContent = t('block.translating');
 }
 
+function syncHostOverflowGuard(host: HTMLElement, transEl: HTMLElement): void {
+  if (host.getAttribute('data-jx-expand') === '1') return;
+  const computed = window.getComputedStyle(host);
+  if (computed.position === 'absolute' || computed.position === 'fixed') return;
+  const hostRect = host.getBoundingClientRect();
+  const transRect = transEl.getBoundingClientRect();
+  if (hostRect.height <= 0 || transRect.height <= 0) return;
+  const overflowsBottom = transRect.bottom > hostRect.bottom + 2;
+  const clippedScroll =
+    (computed.overflowY === 'hidden' || computed.overflow === 'hidden') &&
+    host.scrollHeight > host.clientHeight + 2;
+  if (overflowsBottom || clippedScroll) {
+    host.setAttribute('data-jx-expand', '1');
+  }
+}
+
 export function renderBlockText(
   block: RenderableBlock,
   text: string,
@@ -168,6 +184,9 @@ export function renderBlockText(
 
   transEl.replaceChildren(buildTranslatedFragment(text, block.placeholders, block.links));
   applyBlockAppearance(block, displayMode, theme);
+  if (displayMode === 'bilingual') {
+    syncHostOverflowGuard(block.element, transEl);
+  }
 }
 
 export function markBlockFailed(
@@ -202,7 +221,9 @@ export function cleanupBlockDom(block: RenderableBlock, unwrap = true): void {
   block.element.removeAttribute('data-jx-mode');
   block.element.removeAttribute('data-jx-theme');
   block.element.removeAttribute('data-jx-flex');
+  block.element.removeAttribute('data-jx-grid');
   block.element.removeAttribute('data-jx-clamped');
+  block.element.removeAttribute('data-jx-expand');
   block.element.removeAttribute('data-jx-inherit-typo');
   block.element.style.removeProperty('--jx-orig-font-size');
   block.element.style.removeProperty('--jx-orig-font-weight');

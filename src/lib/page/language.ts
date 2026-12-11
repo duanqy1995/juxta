@@ -63,7 +63,7 @@ export function shouldTranslateText(text: string, targetLang: TargetLanguage): b
   if (stripped.length < 2) return false;
 
   if (
-    /^(https?:\/\/\S+|mailto:\S+|[\w.+-]+@[\w-]+\.[\w.-]+|[@#][\w.-]+|[a-z0-9-]+(\.[a-z0-9-]+){1,3}(\/\S*)?|[a-z0-9_.-]+\/[a-z0-9_.-]+(?::[\w.-]+)?)$/i.test(
+    /^(https?:\/\/\S+|mailto:\S+|[\w.+-]+@[\w-]+\.[\w.-]+|[@#][\w.-]+|[a-z0-9-]+(\.[a-z0-9-]+){1,3}(\/\S*)?|[a-z0-9_.-]+\/[a-z0-9_.-]+(?::[\w.-]+)?|[a-z0-9_-]*\*{3,}[a-z0-9_-]*|[0-9a-f]{4,}(?:\.{2,3}|…|-)[0-9a-f-]{4,}|[0-9a-f]{8,})$/i.test(
       stripped,
     )
   ) {
@@ -71,7 +71,7 @@ export function shouldTranslateText(text: string, targetLang: TargetLanguage): b
   }
 
   if (
-    /^([$€£¥]\s*[\d.,]+\s*(\/\s*[\d.,]*\s*[a-z]+)?|[\d.,]+\s*(k|m|b|t)?\s*(gb|mb|ms|s|%|tok\/s|tokens?|context)|[\d.,]+\s*(k|m|b|t)|\d+\s*(s|m|h|d|w|mo|y|sec|min|mins|hr|hrs|hour|hours|day|days|week|weeks|month|months|year|years)\s*(ago)?)$/i.test(
+    /^([$€£¥]\s*[\d.,]+\s*(?:(?:USD|CNY|RMB|EUR|GBP|JPY|KRW|HKD|TWD|AUD|CAD|CHF|SGD)\b|\/\s*[\d.,]*\s*[a-z]+)?|[\d.,]+\s*(k|m|b|t)?\s*(gb|mb|ms|s|%|tok\/s|tokens?|context)|[\d.,]+\s*(k|m|b|t)|\d+\s*(s|m|h|d|w|mo|y|sec|min|mins|hr|hrs|hour|hours|day|days|week|weeks|month|months|year|years)\s*(ago)?)$/i.test(
       stripped,
     )
   ) {

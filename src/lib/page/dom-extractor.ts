@@ -58,14 +58,23 @@ const SKIP_ROLES = new Set([
   'menu',
   'menubar',
   'menuitem',
+  'menuitemcheckbox',
+  'menuitemradio',
   'toolbar',
   'tablist',
   'tab',
   'combobox',
   'listbox',
+  'option',
+  'switch',
+  'checkbox',
+  'radio',
   'slider',
   'progressbar',
 ]);
+
+const RICH_PROSE_DESCENDANT_SELECTOR =
+  'article, p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, table';
 
 const PRIMARY_BLOCK_TAGS = new Set([
   'P',
@@ -127,14 +136,106 @@ function isEditableElement(el: Element): boolean {
   );
 }
 
+function parseCssPx(value: string | undefined): number {
+  if (!value || value === 'auto' || value === 'none' || value === 'normal') return 0;
+  const match = /^(\d+(?:\.\d+)?)px$/i.exec(value.trim());
+  return match ? Number(match[1]) : 0;
+}
+
+function hasVisibleBackgroundOrBorder(style: CSSStyleDeclaration): boolean {
+  const bg = style.backgroundColor?.trim().toLowerCase() ?? '';
+  const hasBg =
+    Boolean(bg) &&
+    bg !== 'transparent' &&
+    bg !== 'rgba(0, 0, 0, 0)' &&
+    bg !== 'rgba(0,0,0,0)';
+  if (hasBg) return true;
+  const topW = parseCssPx(style.borderTopWidth);
+  const bottomW = parseCssPx(style.borderBottomWidth);
+  const borderStyle = style.borderTopStyle?.trim().toLowerCase() ?? style.borderStyle?.trim().toLowerCase() ?? '';
+  return (topW > 0 || bottomW > 0) && borderStyle !== 'none' && borderStyle !== 'hidden';
+}
+
+function hasControlPillRadius(style: CSSStyleDeclaration): boolean {
+  const r = style.borderRadius?.trim() || style.borderTopLeftRadius?.trim() || '';
+  if (!r || r === '0' || r === '0px') return false;
+  if (r.includes('%')) return true;
+  return parseCssPx(r.split(/\s+/)[0]) >= 4;
+}
+
 function hasHiddenOrControlSemantics(el: Element): boolean {
   if (isEditableElement(el)) return true;
   if (el.getAttribute('aria-hidden') === 'true') return true;
   const role = el.getAttribute('role')?.toLowerCase();
   if (role && SKIP_ROLES.has(role)) return true;
+  const hasPopup = el.getAttribute('aria-haspopup')?.toLowerCase();
+  if (role === 'button' || (hasPopup && hasPopup !== 'false')) {
+    // Skip button / dropdown trigger widgets, while still allowing huge clickable article cards
+    // that wrap <p>/<h1-h6>/<article> prose inside a role="button" container.
+    const textLen = (el.textContent ?? '').replace(/\s+/g, ' ').trim().length;
+    if (textLen <= 80 && !el.querySelector(RICH_PROSE_DESCENDANT_SELECTOR)) {
+      return true;
+    }
+  }
   if (el instanceof HTMLElement && el.hidden) return true;
   const cls = typeof el.className === 'string' ? el.className : '';
   return Boolean(cls && SR_ONLY_CLASS_REGEX.test(cls));
+}
+
+/**
+ * Detect custom UI controls built with `<div>` or button-styled `<a>` (e.g. React/Arco/Antd
+ * fixed-height pill buttons like `Export`, `Create new API key`, `API Key Usage` and custom
+ * dropdown triggers like `Time | Last 30 days ⌄`, `Project | All ⌄`) that omit native `<button>`/`<select>`.
+ * Skipping them matches native `<button>`/`<select>` handling and prevents bilingual text from
+ * overflowing fixed-height rounded pills or spilling light text onto white backgrounds.
+ */
+function isCustomInteractiveControl(el: HTMLElement): boolean {
+  const tag = el.tagName.toUpperCase();
+  if (tag !== 'DIV' && tag !== 'A') return false;
+  const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+  if (!text || text.length > 60) return false;
+  if (el.querySelector(RICH_PROSE_DESCENDANT_SELECTOR)) return false;
+
+  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+    return false;
+  }
+  const style = window.getComputedStyle(el);
+  const tabIndexAttr = el.getAttribute('tabindex');
+  const isFocusableControl = tabIndexAttr !== null && tabIndexAttr !== '-1';
+  const isInteractive = tag === 'A' || style.cursor === 'pointer' || isFocusableControl;
+  if (!isInteractive) return false;
+
+  const rectHeight = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect().height : 0;
+  const cssHeight =
+    parseCssPx(style.height) || parseCssPx(style.maxHeight) || parseCssPx(style.minHeight);
+  const effectiveHeight = rectHeight > 0 ? rectHeight : cssHeight;
+  const isCompactSingleLine = effectiveHeight > 0 && effectiveHeight <= 52;
+  if (!isCompactSingleLine) return false;
+
+  const hasChrome = hasVisibleBackgroundOrBorder(style) && hasControlPillRadius(style);
+  if (hasChrome) {
+    // Button-styled <a> (e.g. "API Key Usage" pill) vs normal text link:
+    // require explicit flex/inline-block/inline-flex button display or explicit height for <a>.
+    if (tag === 'A') {
+      return (
+        style.display !== 'inline' &&
+        text.length <= 40
+      );
+    }
+    return true;
+  }
+
+  // Borderless dropdown trigger (e.g. flex row with short text + chevron <svg>)
+  if (
+    tag === 'DIV' &&
+    (style.display === 'flex' || style.display === 'inline-flex') &&
+    !style.flexDirection.startsWith('column') &&
+    Boolean(el.querySelector('svg'))
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 export function shouldSkipElement(el: Element): boolean {
@@ -204,10 +305,62 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
   const parts: string[] = [];
   let codeCounter = 0;
   let linkCounter = 0;
+  let pendingSpace = false;
 
-  const walk = (node: Node, insideLink: boolean) => {
+  const appendChunk = (chunk: string, forceNoSpaceCheck = false) => {
+    if (!chunk) return;
+    if (pendingSpace && !forceNoSpaceCheck) {
+      const trimmedStart = chunk.trimStart();
+      if (
+        trimmedStart.length > 0 &&
+        !/^[,.;:!?)\]}'"’”]/.test(trimmedStart) &&
+        parts.length > 0 &&
+        !/\s$/.test(parts[parts.length - 1])
+      ) {
+        parts.push(' ');
+      }
+      pendingSpace = false;
+    } else if (pendingSpace && forceNoSpaceCheck) {
+      if (parts.length > 0 && !/\s$/.test(parts[parts.length - 1])) {
+        parts.push(' ');
+      }
+      pendingSpace = false;
+    }
+    parts.push(chunk);
+  };
+
+  const isFlexOrGridContainer = (el: Element): boolean => {
+    if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+      return false;
+    }
+    const d = window.getComputedStyle(el).display;
+    return d === 'flex' || d === 'inline-flex' || d === 'grid' || d === 'inline-grid';
+  };
+
+  const isVisuallySeparatedInlineBox = (el: Element): boolean => {
+    if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+      return false;
+    }
+    const style = window.getComputedStyle(el);
+    const d = style.display;
+    if (d === 'block' || d === 'flex' || d === 'grid' || d === 'inline-flex' || d === 'inline-grid') {
+      return true;
+    }
+    if (d === 'inline-block') {
+      return (
+        hasVisibleBackgroundOrBorder(style) ||
+        parseCssPx(style.marginLeft) >= 2 ||
+        parseCssPx(style.marginRight) >= 2 ||
+        parseCssPx(style.paddingLeft) >= 3 ||
+        parseCssPx(style.paddingRight) >= 3
+      );
+    }
+    return false;
+  };
+
+  const walk = (node: Node, insideLink: boolean, parentIsFlexOrGrid: boolean) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      parts.push(node.textContent ?? '');
+      appendChunk(node.textContent ?? '');
       return;
     }
 
@@ -224,6 +377,7 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
 
     const upperTag = el.tagName.toUpperCase();
     if (upperTag === 'BR') {
+      pendingSpace = false;
       parts.push(' ');
       return;
     }
@@ -232,7 +386,8 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
       if (hasHiddenOrControlSemantics(el) || !isVisibleElement(el)) return;
       const token = `{{C${codeCounter++}}}`;
       placeholders.set(token, safeCloneProtectedElement(el));
-      parts.push(token);
+      appendChunk(token, true);
+      if (parentIsFlexOrGrid) pendingSpace = true;
       return;
     }
 
@@ -241,6 +396,8 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
     if (upperTag === 'A' && /^[\s¶#§🔗]*$/u.test(el.textContent ?? '') && !el.querySelector('img, svg')) {
       return;
     }
+
+    const separatedByBox = parentIsFlexOrGrid || isVisuallySeparatedInlineBox(el);
 
     if (upperTag === 'A' && !insideLink) {
       const safeHref = isSafeLinkHref(el.getAttribute('href'));
@@ -253,10 +410,12 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
         ) {
           const token = `{{C${codeCounter++}}}`;
           placeholders.set(token, safeCloneProtectedElement(el));
-          parts.push(token);
+          appendChunk(token, true);
+          if (separatedByBox) pendingSpace = true;
           return;
         }
 
+        if (separatedByBox) pendingSpace = true;
         const linkId = String(linkCounter++);
         const isPlainLink =
           typeof window !== 'undefined' &&
@@ -269,25 +428,40 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
           title: el.getAttribute('title') ?? undefined,
           plain: isPlainLink || undefined,
         });
-        parts.push(`{{L${linkId}}}`);
+        appendChunk(`{{L${linkId}}}`, true);
+        const childFlexOrGrid = isFlexOrGridContainer(el);
         for (const child of Array.from(el.childNodes)) {
-          walk(child, true);
+          walk(child, true, childFlexOrGrid);
         }
+        pendingSpace = false;
         parts.push(`{{/L${linkId}}}`);
+        if (separatedByBox) pendingSpace = true;
         return;
       }
     }
 
     const isBlock = BLOCK_LEVEL_TAGS.has(upperTag);
-    if (isBlock) parts.push(' ');
-    for (const child of Array.from(el.childNodes)) {
-      walk(child, insideLink);
+    if (isBlock) {
+      pendingSpace = false;
+      parts.push(' ');
+    } else if (separatedByBox) {
+      pendingSpace = true;
     }
-    if (isBlock) parts.push(' ');
+    const childFlexOrGrid = isFlexOrGridContainer(el);
+    for (const child of Array.from(el.childNodes)) {
+      walk(child, insideLink, childFlexOrGrid);
+    }
+    if (isBlock) {
+      pendingSpace = false;
+      parts.push(' ');
+    } else if (separatedByBox) {
+      pendingSpace = true;
+    }
   };
 
+  const rootIsFlexOrGrid = isFlexOrGridContainer(root);
   for (const child of Array.from(root.childNodes)) {
-    walk(child, false);
+    walk(child, false, rootIsFlexOrGrid);
   }
 
   return { text: parts.join('').replace(/\s+/g, ' ').trim(), placeholders, links };
@@ -584,13 +758,55 @@ function tryExtractStandaloneInlineLeaf(
   if (isMeaningfulStandaloneInlineText(text, targetLang, minLen)) {
     return { element: el, text, placeholders, links };
   }
+  // Inside structured KPI/grid cards, allow clean single-word alphabetic labels (e.g. "Cost", "Tokens", "Usage")
+  // while skipping all-caps codes/currencies ("CNY", "C0"), clickable controls, and styled pill badges.
+  if (insideStructuredCard) {
+    const stripped = stripInlinePlaceholders(text).trim();
+    if (
+      stripped.length >= 4 &&
+      stripped.length < 14 &&
+      /^(?:[A-Z][a-z]{3,12}|[a-z]{4,13})$/.test(stripped) &&
+      shouldTranslateText(text, targetLang)
+    ) {
+      const style =
+        typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+          ? window.getComputedStyle(el)
+          : null;
+      if (!style || (style.cursor !== 'pointer' && !hasVisibleBackgroundOrBorder(style))) {
+        return { element: el, text, placeholders, links };
+      }
+    }
+  }
   return null;
+}
+
+function isReadableShortFallbackLabel(
+  el: HTMLElement,
+  stripped: string,
+  insideStructuredCard: boolean,
+): boolean {
+  if (stripped.length >= 6) return true;
+  // Allow clean 4-5 letter dashboard/KPI labels like "Cost", "Total", "Usage", "Price", "Date"
+  // (or 3-5 letter words inside structured cards) while skipping ALL-CAPS codes ("CNY", "USD", "C0", "JSON")
+  // and styled pill badges.
+  const minLen = insideStructuredCard ? 3 : 4;
+  if (stripped.length < minLen) return false;
+  if (/^[A-Z0-9._-]+$/.test(stripped)) return false;
+  if (!/^(?:[A-Z][a-z]{2,4}|[a-z]{3,5})$/.test(stripped)) return false;
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    const style = window.getComputedStyle(el);
+    if (INLINE_DISPLAY_VALUES.has(style.display)) return false;
+    if (style.cursor === 'pointer') return false;
+    if (hasVisibleBackgroundOrBorder(style)) return false;
+  }
+  return true;
 }
 
 function tryExtractLeafBlock(
   el: HTMLElement,
   targetLang: TargetLanguage,
   allowInlineFallback: boolean,
+  insideStructuredCard = false,
 ): ExtractedBlock | null {
   if (isStructuredGridOrColumnCard(el)) return null;
   const tag = el.tagName.toUpperCase();
@@ -606,7 +822,11 @@ function tryExtractLeafBlock(
     !hasBlockLevelFallbackDescendant(el)
   ) {
     const { text, placeholders, links } = extractTextWithPlaceholders(el);
-    if (stripInlinePlaceholders(text).trim().length >= 6 && shouldTranslateText(text, targetLang)) {
+    const stripped = stripInlinePlaceholders(text).trim();
+    if (
+      isReadableShortFallbackLabel(el, stripped, insideStructuredCard) &&
+      shouldTranslateText(text, targetLang)
+    ) {
       return { element: el, text, placeholders, links };
     }
   }
@@ -676,6 +896,7 @@ export function extractTranslatableBlocks(
 
   const visit = (el: HTMLElement, insideStructuredCard = false) => {
     if (shouldSkipElement(el) || !isVisibleElement(el)) return;
+    if (isCustomInteractiveControl(el)) return;
     if (matchesAnySelector(el, siteRule?.excludeSelectors)) return;
     if (alreadyTracked.has(el) || selected.has(el)) return;
 
@@ -683,7 +904,7 @@ export function extractTranslatableBlocks(
     const tag = el.tagName.toUpperCase();
     if (!structuredCard && PRIMARY_BLOCK_TAGS.has(tag) && !hasTranslatableBlockDescendant(el)) {
       if (!isInIgnoredLandmark(el)) {
-        const leaf = tryExtractLeafBlock(el, targetLang, true);
+        const leaf = tryExtractLeafBlock(el, targetLang, true, insideStructuredCard);
         if (leaf) {
           selected.add(el);
           results.push(leaf);
@@ -693,7 +914,7 @@ export function extractTranslatableBlocks(
     }
 
     if (!structuredCard && FALLBACK_CONTAINER_TAGS.has(tag) && !isInIgnoredLandmark(el)) {
-      const leaf = tryExtractLeafBlock(el, targetLang, true);
+      const leaf = tryExtractLeafBlock(el, targetLang, true, insideStructuredCard);
       if (leaf) {
         selected.add(el);
         results.push(leaf);

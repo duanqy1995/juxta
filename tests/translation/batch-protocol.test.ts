@@ -82,6 +82,34 @@ describe('BatchStreamParser', () => {
     expect(parser.push(']]')).toEqual([{ id: largeId, text: '第一句译文', done: true }]);
     expect(parser.getMissingIds()).toEqual([]);
   });
+
+  it('strips hallucinated mid-block [[J:1]] and drifted [[/J1]] tags without truncating the paragraph', () => {
+    const parser = new BatchStreamParser([0, 1]);
+    const updates = [
+      ...parser.push('[[JX:0]]API 密钥[[/JX:0]]\n[[JX:1]]前半段译文。'),
+      ...parser.push('[[J:1]]后半段译文。[[/J1]]'),
+      ...parser.flush(),
+    ];
+    const finals = new Map(updates.filter((u) => u.done).map((u) => [u.id, u.text]));
+    expect(finals.get(0)).toBe('API 密钥');
+    expect(finals.get(1)).toBe('前半段译文。后半段译文。');
+    for (const u of updates) {
+      expect(u.text).not.toMatch(/\[\[|\/J\d|J:\d/);
+    }
+    expect(parser.getMissingIds()).toEqual([]);
+  });
+
+  it('recovers block boundaries when high-temperature models drift [[JX:N]] to [[J:N]] and preserves prose [J1]', () => {
+    const parser = new BatchStreamParser([0, 1]);
+    const updates = [
+      ...parser.push('[[JX:0]]保留引用 [J1] 不变[[J:1]]第二段内容[[/JX1]]'),
+      ...parser.flush(),
+    ];
+    const finals = new Map(updates.filter((u) => u.done).map((u) => [u.id, u.text]));
+    expect(finals.get(0)).toBe('保留引用 [J1] 不变');
+    expect(finals.get(1)).toBe('第二段内容');
+    expect(parser.getMissingIds()).toEqual([]);
+  });
 });
 
 describe('buildBatchTranslationMessages & protocol injection defense', () => {

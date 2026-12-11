@@ -21,6 +21,13 @@
   max-height: none !important;
 }
 
+/* 宿主存在固定高度导致译文溢出或被裁切时，安全放开高度以避免重影/遮挡 */
+[data-jx-host='1'][data-jx-expand='1'] {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
 /* 包裹单个内部排版元素（如卡片 <div><a>）时，译文字号对齐实际文本而非外层容器 */
 [data-jx-host='1'][data-jx-inherit-typo='1'] > .jx-trans {
   font-size: var(--jx-orig-font-size, inherit);

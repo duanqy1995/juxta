@@ -106,6 +106,9 @@ describe('extractTextWithPlaceholders & buildTranslatedFragment', () => {
 describe('shouldTranslateText & deduplication', () => {
   it('skips numbers, URLs, @handles, and Chinese text containing English brand names', () => {
     expect(shouldTranslateText('2026-12-01', 'zh-CN')).toBe(false);
+    expect(shouldTranslateText('¥0.35 CNY', 'zh-CN')).toBe(false);
+    expect(shouldTranslateText('sk-demo*****1234', 'zh-CN')).toBe(false);
+    expect(shouldTranslateText('84fef992...cd43c3ab', 'zh-CN')).toBe(false);
     expect(shouldTranslateText('https://api.deepseek.com/v1', 'zh-CN')).toBe(false);
     expect(shouldTranslateText('@SampleOrg', 'zh-CN')).toBe(false);
     expect(shouldTranslateText('docs.example.org', 'zh-CN')).toBe(false);
@@ -335,6 +338,67 @@ describe('findTranslatableBlockAtPoint', () => {
         'Short Trajectory',
         'First 14 days of the log',
       ]);
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('skips custom div/link pill controls and dropdowns, translates KPI short labels like Cost, and separates flex badges', () => {
+    const root = document.createElement('main');
+    root.innerHTML = `
+      <div class="toolbar">
+        <div id="filter-time" role="button" tabindex="0" style="display:flex; height:36px; border-radius:18px; background:#f3f4f6; cursor:pointer;">
+          <span>Time</span><span>Last 30 days</span><svg></svg>
+        </div>
+        <div id="filter-project" aria-haspopup="listbox" style="display:flex; height:36px; border-radius:18px; background:#f3f4f6; cursor:pointer;">
+          <span>Project</span><span>All</span><svg></svg>
+        </div>
+        <a id="pill-link" href="/usage" style="display:inline-flex; height:36px; border-radius:18px; border:1px solid #d1d5db; cursor:pointer;">API Key Usage</a>
+        <div id="export-btn" style="display:flex; height:36px; border-radius:18px; background:#111827; color:#ffffff; cursor:pointer;">Export</div>
+      </div>
+      <div class="kpi-row">
+        <div class="kpi-card" style="display:flex; flex-direction:column;">
+          <div id="kpi-cost">Cost</div>
+          <div id="kpi-cost-val">¥0.35 CNY</div>
+        </div>
+        <div class="kpi-card" style="display:flex; flex-direction:column;">
+          <div id="kpi-req">API requests</div>
+          <div id="kpi-req-val">28 requests</div>
+        </div>
+        <div class="kpi-card" style="display:flex; flex-direction:column;">
+          <div id="kpi-tokens">Tokens</div>
+          <div id="kpi-tokens-val">2,228,467</div>
+        </div>
+      </div>
+      <table>
+        <tbody>
+          <tr>
+            <td id="badge-cell"><span>Worker</span><span style="display:inline-flex; background:#e0e7ff; border-radius:4px; padding:2px 6px;">App-managed</span></td>
+          </tr>
+        </tbody>
+      </table>
+    `;
+    document.body.appendChild(root);
+
+    try {
+      const blocks = extractTranslatableBlocks(root, 'zh-CN', new WeakSet(), null);
+      const ids = blocks.map((b) => b.element.id);
+      const byId = new Map(blocks.map((b) => [b.element.id, b.text]));
+
+      // Custom buttons & dropdown triggers must be skipped cleanly
+      expect(ids).not.toContain('filter-time');
+      expect(ids).not.toContain('filter-project');
+      expect(ids).not.toContain('pill-link');
+      expect(ids).not.toContain('export-btn');
+
+      // Currency amount skipped, while Cost / API requests / Tokens all translate consistently
+      expect(ids).not.toContain('kpi-cost-val');
+      expect(byId.get('kpi-cost')).toBe('Cost');
+      expect(byId.get('kpi-req')).toBe('API requests');
+      expect(byId.get('kpi-tokens')).toBe('Tokens');
+
+      // Inline-flex badge inside table cell gets separated with a space instead of "WorkerApp-managed"
+      expect(byId.get('badge-cell')).toBe('Worker App-managed');
     } finally {
       root.remove();
     }
