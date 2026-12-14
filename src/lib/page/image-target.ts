@@ -163,3 +163,81 @@ export function tryCaptureImageDataUrl(
     return null;
   }
 }
+
+/**
+ * L2 in-page fetch fallback for `blob:` URLs, same-origin authenticated attachments, or
+ * CORS-enabled CDNs whose `<img>` omitted `crossorigin="anonymous"` (so L1 canvas was tainted).
+ * Runs inside the webpage tab, so Chrome automatically sends the genuine page `Referer` header.
+ */
+export async function tryFetchImageDataUrlInPage(
+  rawSrc: string,
+  maxSide = MAX_CAPTURE_SIDE,
+): Promise<string | null> {
+  const src = rawSrc.trim();
+  if (!src || src.startsWith('data:')) return null;
+  if (typeof fetch !== 'function' || typeof createImageBitmap !== 'function') return null;
+
+  const attempt = async (init: RequestInit): Promise<Blob | null> => {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch(src, { ...init, signal: controller.signal });
+        if (!res.ok) return null;
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.startsWith('text/') || ct.includes('json') || ct.includes('html')) return null;
+        const blob = await res.blob();
+        if (blob.size < 32 || blob.size > 10 * 1024 * 1024) return null;
+        return blob;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    } catch {
+      return null;
+    }
+  };
+
+  let blob: Blob | null = null;
+  if (src.startsWith('blob:')) {
+    blob = await attempt({});
+  } else {
+    let sameOrigin = false;
+    try {
+      sameOrigin = new URL(src, window.location.href).origin === window.location.origin;
+    } catch {
+      return null;
+    }
+    blob = await attempt({ mode: 'cors', credentials: 'include' });
+    if (!blob && !sameOrigin) {
+      // Wildcard ACAO (`*`) rejects `credentials: 'include'`; retry with `omit` (still sends real Referer!).
+      blob = await attempt({ mode: 'cors', credentials: 'omit' });
+    }
+  }
+  if (!blob) return null;
+
+  try {
+    const bitmap = await createImageBitmap(blob);
+    try {
+      const srcW = bitmap.width;
+      const srcH = bitmap.height;
+      if (srcW < 32 || srcH < 32) return null;
+      const longest = Math.max(srcW, srcH);
+      const ratio = longest > maxSide ? maxSide / longest : 1;
+      const w = Math.max(1, Math.round(srcW * ratio));
+      const h = Math.max(1, Math.round(srcH * ratio));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      return canvas.toDataURL('image/jpeg', 0.86);
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return null;
+  }
+}

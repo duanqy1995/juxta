@@ -55,6 +55,8 @@ export const en = {
   'error.visionUnsupported':
     'Model "{model}" does not support image input. Choose a vision-capable model in Settings.',
   'error.image.invalid': 'Unable to read this image (unsupported format or blocked address).',
+  'error.image.antiHotlink':
+    'This image is protected by anti-hotlink restrictions. Click the Juxta toolbar icon once on this tab, then click Retry to capture and explain it.',
   'error.image.tooLarge': 'Image is too large to analyze (max 10 MB).',
   'error.image.fetchFailed': 'Failed to load image for analysis (HTTP {status}).',
   'error.template.invalidJson': 'Invalid JSON in provider template',

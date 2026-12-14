@@ -55,6 +55,8 @@ export const zhCN: Record<MessageKey, string> = {
     '读图功能需要支持视觉的多模态模型（如 Gemini、GPT-4o / 4.1、Claude 或 Qwen-VL），请前往设置页添加或指定视觉模型',
   'error.visionUnsupported': '当前模型「{model}」不支持图片输入，请在设置页选择支持视觉的模型',
   'error.image.invalid': '无法读取该图片（格式不支持或链接受限）',
+  'error.image.antiHotlink':
+    '该图片受网站防盗链保护：请先点击一次浏览器右上角 Juxta 图标授权当前标签页，再点「重试」即可截图读图。',
   'error.image.tooLarge': '图片体积过大，暂不支持单次解析（上限 10 MB）',
   'error.image.fetchFailed': '拉取图片失败（HTTP {status}）',
   'error.template.invalidJson': 'JSON 格式无效，请检查模板内容',

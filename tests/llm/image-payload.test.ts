@@ -30,7 +30,7 @@ describe('image-payload helpers', () => {
     expect(detectImageMimeType(htmlBytes, 'text/html')).toBeNull();
   });
 
-  it('fetches safe remote images, blocks SSRF metadata targets, and rejects redirects to restricted hosts', async () => {
+  it('fetches safe remote images, supports credentialed fallback with no-referrer, and blocks SSRF redirects', async () => {
     const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]);
     const okFetch = vi.fn().mockResolvedValue(
       new Response(pngBytes, {
@@ -42,6 +42,46 @@ describe('image-payload helpers', () => {
     const payload = await fetchSafeRemoteImage('https://example.com/fig1.png', undefined, okFetch);
     expect(payload.mimeType).toBe('image/png');
     expect(payload.data).toBe(bytesToBase64(pngBytes));
+
+    // Credentialed same-site fetch sends credentials:'include' and succeeds on same-site image
+    const authFetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.credentials !== 'include') {
+        return new Response('<html><body>SSO Login</body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        });
+      }
+      return new Response(pngBytes, {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      });
+    });
+    await expect(
+      fetchSafeRemoteImage('https://cdn.example.com/private.png', undefined, { fetchImpl: authFetch }),
+    ).rejects.toThrow();
+    const authed = await fetchSafeRemoteImage('https://cdn.example.com/private.png', undefined, {
+      credentials: 'include',
+      fetchImpl: authFetch,
+    });
+    expect(authed.mimeType).toBe('image/png');
+    expect(authFetch).toHaveBeenLastCalledWith(
+      'https://cdn.example.com/private.png',
+      expect.objectContaining({
+        credentials: 'include',
+        referrerPolicy: 'no-referrer',
+      }),
+    );
+
+    // Signed CDN redirect under credentials:'include' (e.g. wiki -> S3/CDN) is allowed when target is safe
+    const signedCdnRedirect = new Response(pngBytes, { status: 200 });
+    Object.defineProperty(signedCdnRedirect, 'url', {
+      value: 'https://cdn.storage-provider.org/signed/fig.png',
+    });
+    const redirectedAuthed = await fetchSafeRemoteImage('https://cdn.example.com/private.png', undefined, {
+      credentials: 'include',
+      fetchImpl: vi.fn().mockResolvedValue(signedCdnRedirect),
+    });
+    expect(redirectedAuthed.mimeType).toBe('image/png');
 
     // Blocked metadata URL before fetch
     await expect(

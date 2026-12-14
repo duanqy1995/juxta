@@ -6,6 +6,7 @@ import {
   extractImageCaption,
   findImageUnderPointer,
   tryCaptureImageDataUrl,
+  tryFetchImageDataUrlInPage,
 } from '@/lib/page/image-target';
 import {
   clampPopoverPosition,
@@ -29,6 +30,8 @@ interface ImageSnapshot {
   previewSrc: string;
   imageDataUrl?: string;
   imageUrl?: string;
+  imgEl?: HTMLImageElement;
+  visibleCaptureAttempted?: boolean;
   caption: string;
   pageTitle: string;
   rect: SelectionRect;
@@ -113,6 +116,7 @@ export function createImagePopoverController(
   let hoverRaf: number | null = null;
   let pendingPointer: { target: EventTarget | null; x: number; y: number } | null = null;
   let activeAbort: AbortController | null = null;
+  let inPageFetchPending: Promise<string | null> | null = null;
   let copyTimer: number | null = null;
   let repositionRaf: number | null = null;
   let activePointerCleanup: (() => void) | null = null;
@@ -458,8 +462,20 @@ export function createImagePopoverController(
     const abortController = new AbortController();
     activeAbort = abortController;
 
-    streamClient
-      .streamImageAction({
+    const launchStream = async () => {
+      // L2: if L1 canvas was tainted and L2 in-page fetch is still resolving, await it once (carries real Referer + cookies)
+      if (!snap.imageDataUrl && inPageFetchPending) {
+        const fetched = await inPageFetchPending;
+        if (activeAbort !== abortController || abortController.signal.aborted) return;
+        if (fetched) {
+          snap.imageDataUrl = fetched;
+          snap.previewSrc = fetched;
+          snap.imageUrl = undefined;
+          renderCardContent();
+        }
+      }
+
+      const res = await streamClient.streamImageAction({
         mode,
         imageDataUrl: snap.imageDataUrl,
         imageUrl: snap.imageUrl,
@@ -473,20 +489,47 @@ export function createImagePopoverController(
           status = 'streaming';
           renderCardContent();
         },
-      })
-      .then((res) => {
-        if (activeAbort !== abortController) return;
-        activeAbort = null;
-        engineLabel = res.engineLabel || engineLabel;
-        status = 'done';
-        if (resultText.trim()) {
-          cache.set(cacheKey, { text: resultText.trim(), engineLabel });
-        }
-        renderCardContent();
-      })
-      .catch((err) => {
+      });
+      if (activeAbort !== abortController || abortController.signal.aborted) return;
+      activeAbort = null;
+      engineLabel = res.engineLabel || engineLabel;
+      status = 'done';
+      if (resultText.trim()) {
+        cache.set(cacheKey, { text: resultText.trim(), engineLabel });
+      }
+      renderCardContent();
+    };
+
+    launchStream()
+      .catch(async (err) => {
         if (activeAbort !== abortController || abortController.signal.aborted) return;
         activeAbort = null;
+        if (
+          err instanceof ImageActionError &&
+          err.code === 'IMAGE_NEEDS_VISIBLE_CAPTURE' &&
+          !snap.imageDataUrl &&
+          !snap.visibleCaptureAttempted &&
+          snap.imgEl?.isConnected
+        ) {
+          snap.visibleCaptureAttempted = true;
+          const cap = await captureVisibleImageFallback(snap.imgEl);
+          if (currentSnapshot !== snap || !cardOpen) return;
+          if (cap.dataUrl) {
+            snap.imageDataUrl = cap.dataUrl;
+            snap.previewSrc = cap.dataUrl;
+            snap.imageUrl = undefined;
+            runAnalysis(mode, force, true);
+            return;
+          }
+          if (cap.needsActiveTab && cap.error) {
+            // Allow retrying after the user clicks the toolbar icon once to grant activeTab!
+            snap.visibleCaptureAttempted = false;
+            status = 'error';
+            errorText = cap.error;
+            renderCardContent();
+            return;
+          }
+        }
         if (
           err instanceof ImageActionError &&
           (err.code === 'NO_VISION_LLM' || err.code === 'VISION_UNSUPPORTED')
@@ -500,6 +543,44 @@ export function createImagePopoverController(
         errorText = err instanceof Error ? err.message : t('error.page.generic');
         renderCardContent();
       });
+  };
+
+  const captureVisibleImageFallback = async (
+    img: HTMLImageElement,
+  ): Promise<{ dataUrl?: string; error?: string; needsActiveTab?: boolean }> => {
+    const raw = img.getBoundingClientRect();
+    const left = Math.max(0, raw.left);
+    const top = Math.max(0, raw.top);
+    const right = Math.min(window.innerWidth, raw.right);
+    const bottom = Math.min(window.innerHeight, raw.bottom);
+    const width = right - left;
+    const height = bottom - top;
+    if (width < 32 || height < 32) return {};
+
+    if (cardAnchor) cardAnchor.style.visibility = 'hidden';
+    if (badgeBtn) badgeBtn.style.visibility = 'hidden';
+    try {
+      await new Promise<void>((resolve) =>
+        window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())),
+      );
+      const res = await sendToBackground({
+        type: 'CAPTURE_VISIBLE_IMAGE_RECT',
+        rect: {
+          left,
+          top,
+          width,
+          height,
+          dpr: window.devicePixelRatio || 1,
+        },
+      });
+      if (res?.ok) return { dataUrl: res.dataUrl };
+      return { error: res?.error, needsActiveTab: res?.needsActiveTab };
+    } catch {
+      return {};
+    } finally {
+      if (cardAnchor) cardAnchor.style.visibility = '';
+      if (badgeBtn) badgeBtn.style.visibility = '';
+    }
   };
 
   const closeCard = () => {
@@ -530,6 +611,7 @@ export function createImagePopoverController(
     };
     const src = (img.currentSrc || img.src || '').trim();
     const capturedDataUrl = tryCaptureImageDataUrl(img);
+    inPageFetchPending = capturedDataUrl || !src ? null : tryFetchImageDataUrlInPage(src);
     const caption = extractImageCaption(img);
     const key = src.startsWith('data:')
       ? `data:${src.length}:${src.slice(0, 64)}`
@@ -540,6 +622,7 @@ export function createImagePopoverController(
       previewSrc: capturedDataUrl || src,
       imageDataUrl: capturedDataUrl || undefined,
       imageUrl: capturedDataUrl ? undefined : src,
+      imgEl: img,
       caption,
       pageTitle: document.title || '',
       rect,

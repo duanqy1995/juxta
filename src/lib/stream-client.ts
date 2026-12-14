@@ -78,9 +78,12 @@ export interface HookPromptOptions {
 }
 
 export class ImageActionError extends Error {
-  readonly code?: 'NO_VISION_LLM' | 'VISION_UNSUPPORTED';
+  readonly code?: 'NO_VISION_LLM' | 'VISION_UNSUPPORTED' | 'IMAGE_NEEDS_VISIBLE_CAPTURE';
 
-  constructor(message: string, code?: 'NO_VISION_LLM' | 'VISION_UNSUPPORTED') {
+  constructor(
+    message: string,
+    code?: 'NO_VISION_LLM' | 'VISION_UNSUPPORTED' | 'IMAGE_NEEDS_VISIBLE_CAPTURE',
+  ) {
     super(message);
     this.name = 'ImageActionError';
     this.code = code;

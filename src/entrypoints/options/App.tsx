@@ -552,6 +552,13 @@ export default function App() {
                         ? '尚未检测到多模态视觉模型（PDF 读图将自动尝试矢量文本兜底；添加 Gemini / GPT-4o / Claude / Qwen-VL 可获得完整识图）'
                         : 'No vision-capable model detected yet (PDF figures fall back to embedded vector text; add Gemini, GPT-4o, Claude, or Qwen-VL for full visual reading)'}
                   </span>
+                  {resolvedVision?.explicit && !isVisionCapableModel(resolvedVision.profile) && (
+                    <span className="text-[11px] text-amber-700">
+                      {isZh
+                        ? `提示：${resolvedVision.profile.model} 通常为纯文本模型，可能不支持图片输入；如读图报错，建议切换为视觉模型或选择「自动选择」。`
+                        : `Note: ${resolvedVision.profile.model} appears text-only and may reject image inputs. Switch to a vision-capable model or Auto-select if needed.`}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

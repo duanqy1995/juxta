@@ -49,10 +49,19 @@ export interface CachedVideoSubtitle {
   cues: CachedSubtitleCue[];
 }
 
+export interface ImageCaptureRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  dpr: number;
+}
+
 export type BackgroundRequest =
   | { type: 'OPEN_OPTIONS' }
   | { type: 'GET_SETTINGS' }
   | { type: 'PATCH_SETTINGS'; patch: PageSettingsPatch }
+  | { type: 'CAPTURE_VISIBLE_IMAGE_RECT'; rect: ImageCaptureRect }
   | { type: 'VIDEO_CACHE_GET'; key: string }
   | { type: 'VIDEO_CACHE_PUT'; key: string; entry: CachedVideoSubtitle }
   | { type: 'GET_GLOBAL_USAGE' }
@@ -67,6 +76,9 @@ export interface BackgroundResponses {
   OPEN_OPTIONS: { ok: boolean };
   GET_SETTINGS: UserSettings;
   PATCH_SETTINGS: { ok: boolean };
+  CAPTURE_VISIBLE_IMAGE_RECT:
+    | { ok: true; dataUrl: string }
+    | { ok: false; error?: string; needsActiveTab?: boolean };
   VIDEO_CACHE_GET: CachedVideoSubtitle | null;
   VIDEO_CACHE_PUT: { ok: boolean };
   GET_GLOBAL_USAGE: UsageMetrics;
@@ -197,7 +209,7 @@ export type StreamPortEvent =
       type: 'TEXT_ERROR';
       requestId: string;
       error: string;
-      errorCode?: 'NO_VISION_LLM' | 'VISION_UNSUPPORTED';
+      errorCode?: 'NO_VISION_LLM' | 'VISION_UNSUPPORTED' | 'IMAGE_NEEDS_VISIBLE_CAPTURE';
     }
   | {
       type: 'SEGMENT_DONE';

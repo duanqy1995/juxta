@@ -180,18 +180,84 @@ async function maybeDownscaleInWorker(
   }
 }
 
+export interface FetchRemoteImageOptions {
+  credentials?: 'omit' | 'include';
+  fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
+}
+
+function looksLikeTextOrHtmlPayload(bytes: Uint8Array, contentTypeHeader?: string | null): boolean {
+  const ct = (contentTypeHeader ?? '').split(';')[0].trim().toLowerCase();
+  if (
+    ct.startsWith('text/') ||
+    ct === 'application/json' ||
+    ct === 'application/javascript' ||
+    ct === 'application/xhtml+xml'
+  ) {
+    return true;
+  }
+  const head = new TextDecoder('utf-8', { fatal: false })
+    .decode(bytes.subarray(0, Math.min(bytes.length, 64)))
+    .trimStart()
+    .toLowerCase();
+  return head.startsWith('<!doctype') || head.startsWith('<html') || head.startsWith('<?xml');
+}
+
+async function transcodeDecodableImageToJpeg(
+  bytes: Uint8Array,
+  contentTypeHeader?: string | null,
+): Promise<{ bytes: Uint8Array; mimeType: ImageMimeType } | null> {
+  if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas === 'undefined') {
+    return null;
+  }
+  if (looksLikeTextOrHtmlPayload(bytes, contentTypeHeader)) return null;
+  try {
+    const ct = (contentTypeHeader ?? '').split(';')[0].trim().toLowerCase();
+    const blobBytes = new Uint8Array(bytes.byteLength);
+    blobBytes.set(bytes);
+    const blob = new Blob([blobBytes], { type: ct || 'application/octet-stream' });
+    const bitmap = await createImageBitmap(blob);
+    try {
+      const maxDim = Math.max(bitmap.width, bitmap.height);
+      if (maxDim < 1) return null;
+      const ratio = maxDim > MAX_IMAGE_LONG_EDGE ? MAX_IMAGE_LONG_EDGE / maxDim : 1;
+      const w = Math.max(1, Math.round(bitmap.width * ratio));
+      const h = Math.max(1, Math.round(bitmap.height * ratio));
+      const canvas = new OffscreenCanvas(w, h);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      const outBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.86 });
+      const outBytes = new Uint8Array(await outBlob.arrayBuffer());
+      return { bytes: outBytes, mimeType: 'image/jpeg' };
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fetch a remote webpage image safely from the MV3 background worker (avoiding CORS tainting
- * while enforcing SSRF URL checks and a strict byte limit).
+ * while enforcing SSRF URL checks, automatic AVIF/BMP transcode, and a strict byte limit).
  */
 export async function fetchSafeRemoteImage(
   rawUrl: string,
   signal?: AbortSignal,
-  fetchImpl: (input: string, init?: RequestInit) => Promise<Response> = (i, init) => fetch(i, init),
+  fetchOrOptions?:
+    | ((input: string, init?: RequestInit) => Promise<Response>)
+    | FetchRemoteImageOptions,
 ): Promise<ParsedImagePayload> {
+  const opts: FetchRemoteImageOptions =
+    typeof fetchOrOptions === 'function' ? { fetchImpl: fetchOrOptions } : (fetchOrOptions ?? {});
+  const fetchImpl = opts.fetchImpl ?? ((i, init) => fetch(i, init));
+  const credentials = opts.credentials ?? 'omit';
+
   const safeInitial = parseHttpUrl(rawUrl);
   const response = await fetchImpl(safeInitial.toString(), {
-    credentials: 'omit',
+    credentials,
     referrerPolicy: 'no-referrer',
     redirect: 'follow',
     signal,
@@ -216,15 +282,82 @@ export async function fetchSafeRemoteImage(
   }
 
   const rawBytes = await readBoundedBytes(response, MAX_REMOTE_IMAGE_BYTES);
-  const detectedMime = detectImageMimeType(rawBytes, response.headers.get('content-type'));
-  if (!detectedMime) {
-    throw new SafeUserError(t('error.image.invalid'));
+  const contentType = response.headers.get('content-type');
+  const detectedMime = detectImageMimeType(rawBytes, contentType);
+  let normalized: { bytes: Uint8Array; mimeType: ImageMimeType };
+  if (detectedMime) {
+    normalized = await maybeDownscaleInWorker(rawBytes, detectedMime);
+  } else {
+    const transcoded = await transcodeDecodableImageToJpeg(rawBytes, contentType);
+    if (!transcoded) {
+      throw new SafeUserError(t('error.image.invalid'));
+    }
+    normalized = transcoded;
   }
 
-  const normalized = await maybeDownscaleInWorker(rawBytes, detectedMime);
   const data = bytesToBase64(normalized.bytes);
   if (data.length > MAX_IMAGE_DATA_URL_BASE64_CHARS) {
     throw new SafeUserError(t('error.image.tooLarge'));
   }
   return { mimeType: normalized.mimeType, data };
+}
+
+export interface VisibleCropRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  dpr: number;
+}
+
+/**
+ * Crop a visible-tab PNG screenshot to an `<img>`'s viewport bounding rect inside the MV3
+ * background worker. Used as an unobstructed L5 fallback for strict anti-hotlink CDNs when
+ * the user has granted `activeTab` without adding any new manifest permissions.
+ */
+export async function cropCapturedTabDataUrl(
+  screenshotDataUrl: string,
+  rect: VisibleCropRect,
+): Promise<string> {
+  if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas === 'undefined') {
+    throw new SafeUserError(t('error.image.invalid'));
+  }
+  const parsed = parseImageDataUrl(screenshotDataUrl);
+  const rawStr = atob(parsed.data);
+  const bytes = new Uint8Array(rawStr.length);
+  for (let i = 0; i < rawStr.length; i++) bytes[i] = rawStr.charCodeAt(i);
+
+  const blob = new Blob([bytes], { type: parsed.mimeType });
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const dpr = Number.isFinite(rect.dpr) && rect.dpr > 0 && rect.dpr <= 6 ? rect.dpr : 1;
+    const sx = Math.max(0, Math.min(bitmap.width - 1, Math.round(rect.left * dpr)));
+    const sy = Math.max(0, Math.min(bitmap.height - 1, Math.round(rect.top * dpr)));
+    const sw = Math.max(1, Math.min(bitmap.width - sx, Math.round(rect.width * dpr)));
+    const sh = Math.max(1, Math.min(bitmap.height - sy, Math.round(rect.height * dpr)));
+    if (sw < 24 || sh < 24) {
+      throw new SafeUserError(t('error.image.invalid'));
+    }
+
+    const longest = Math.max(sw, sh);
+    const scale = longest > MAX_IMAGE_LONG_EDGE ? MAX_IMAGE_LONG_EDGE / longest : 1;
+    const dw = Math.max(1, Math.round(sw * scale));
+    const dh = Math.max(1, Math.round(sh * scale));
+
+    const canvas = new OffscreenCanvas(dw, dh);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new SafeUserError(t('error.image.invalid'));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, dw, dh);
+    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, dw, dh);
+    const outBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.88 });
+    const outBytes = new Uint8Array(await outBlob.arrayBuffer());
+    const b64 = bytesToBase64(outBytes);
+    if (b64.length > MAX_IMAGE_DATA_URL_BASE64_CHARS) {
+      throw new SafeUserError(t('error.image.tooLarge'));
+    }
+    return `data:image/jpeg;base64,${b64}`;
+  } finally {
+    bitmap.close();
+  }
 }

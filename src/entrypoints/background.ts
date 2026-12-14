@@ -8,7 +8,11 @@ import {
   streamChatCompletion,
   testProviderConnection,
 } from '@/lib/llm/client';
-import { fetchSafeRemoteImage, parseImageDataUrl } from '@/lib/llm/image-payload';
+import {
+  cropCapturedTabDataUrl,
+  fetchSafeRemoteImage,
+  parseImageDataUrl,
+} from '@/lib/llm/image-payload';
 import {
   EXTENSION_PAGE_REQUESTS,
   OPTIONS_ONLY_REQUESTS,
@@ -771,12 +775,37 @@ export default defineBackground(() => {
               return;
             }
 
-            const imagePayload =
-              typeof msg.imageDataUrl === 'string' && msg.imageDataUrl.trim()
-                ? parseImageDataUrl(msg.imageDataUrl)
-                : typeof msg.imageUrl === 'string' && msg.imageUrl.trim()
-                  ? await fetchSafeRemoteImage(msg.imageUrl, signal)
-                  : null;
+            let imagePayload = null;
+            if (typeof msg.imageDataUrl === 'string' && msg.imageDataUrl.trim()) {
+              imagePayload = parseImageDataUrl(msg.imageDataUrl);
+            } else if (typeof msg.imageUrl === 'string' && msg.imageUrl.trim()) {
+              try {
+                // L3: Anonymous fetch (full resolution, zero cookies)
+                imagePayload = await fetchSafeRemoteImage(msg.imageUrl, signal);
+              } catch (anonErr) {
+                if (signal.aborted) throw anonErr;
+                // L4: Authenticated fetch with browser's per-domain SSO/session cookies
+                // (handles enterprise wikis, private GitHub, Notion/Lark signed CDN redirects)
+                try {
+                  imagePayload = await fetchSafeRemoteImage(msg.imageUrl, signal, {
+                    credentials: 'include',
+                  });
+                } catch (authErr) {
+                  if (signal.aborted) throw authErr;
+                  if (port.sender?.tab?.id !== undefined && !usableFallbackText) {
+                    // L5 trigger: strict no-CORS + Referer anti-hotlink CDN or blob URL
+                    safePostMessage(port, {
+                      type: 'TEXT_ERROR',
+                      requestId: msg.requestId,
+                      error: sanitizeErrorForPage(authErr),
+                      errorCode: 'IMAGE_NEEDS_VISIBLE_CAPTURE',
+                    });
+                    return;
+                  }
+                  throw authErr;
+                }
+              }
+            }
 
             if (!imagePayload) {
               if (usableFallbackText) {
@@ -957,6 +986,47 @@ export default defineBackground(() => {
       applyPageSettingsPatch(msg.patch ?? {}, sender.url)
         .then(() => sendResponse({ ok: true }))
         .catch(() => sendResponse({ ok: false }));
+      return true;
+    }
+
+    if (msg.type === 'CAPTURE_VISIBLE_IMAGE_RECT') {
+      const tab = sender.tab;
+      const host = extractSenderHostname(sender.url);
+      if (
+        sender.id !== chrome.runtime.id ||
+        !tab?.active ||
+        tab.windowId === undefined ||
+        !host ||
+        !msg.rect ||
+        !Number.isFinite(msg.rect.width) ||
+        !Number.isFinite(msg.rect.height) ||
+        msg.rect.width < 24 ||
+        msg.rect.height < 24
+      ) {
+        sendResponse({ ok: false, error: t('error.image.invalid') });
+        return false;
+      }
+      getSettings()
+        .then(async (settings) => {
+          if (getSitePolicy(settings, host) === 'never') {
+            return { ok: false as const, error: t('error.cancelled') };
+          }
+          const capturedPng = await chrome.tabs.captureVisibleTab(tab.windowId, {
+            format: 'png',
+          });
+          const dataUrl = await cropCapturedTabDataUrl(capturedPng, msg.rect);
+          return { ok: true as const, dataUrl };
+        })
+        .then((res) => sendResponse(res))
+        .catch((err) => {
+          const rawMsg = err instanceof Error ? err.message : String(err);
+          const needsActiveTab = /activeTab|<all_urls>/i.test(rawMsg);
+          sendResponse({
+            ok: false,
+            needsActiveTab,
+            error: needsActiveTab ? t('error.image.antiHotlink') : sanitizeErrorForPage(err),
+          });
+        });
       return true;
     }
 
