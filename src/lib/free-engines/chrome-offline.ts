@@ -40,9 +40,17 @@ export interface LanguageDetectorApi {
 
 export const CHROME_AI_TARGET_CODE: Record<TargetLanguage, string> = {
   'zh-CN': 'zh',
+  'zh-TW': 'zh-Hant',
   en: 'en',
   ja: 'ja',
   ko: 'ko',
+  es: 'es',
+  fr: 'fr',
+  de: 'de',
+  'pt-BR': 'pt',
+  ru: 'ru',
+  it: 'it',
+  ar: 'ar',
 };
 
 export function getTranslatorApi(scope: unknown = globalThis): TranslatorApi | null {

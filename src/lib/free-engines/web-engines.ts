@@ -36,16 +36,32 @@ const GOOGLE_BATCH_ENDPOINT = 'https://clients5.google.com/translate_a/t';
 
 const MICROSOFT_LANG: Record<TargetLanguage, string> = {
   'zh-CN': 'zh-Hans',
+  'zh-TW': 'zh-Hant',
   en: 'en',
   ja: 'ja',
   ko: 'ko',
+  es: 'es',
+  fr: 'fr',
+  de: 'de',
+  'pt-BR': 'pt',
+  ru: 'ru',
+  it: 'it',
+  ar: 'ar',
 };
 
 const GOOGLE_LANG: Record<TargetLanguage, string> = {
   'zh-CN': 'zh-CN',
+  'zh-TW': 'zh-TW',
   en: 'en',
   ja: 'ja',
   ko: 'ko',
+  es: 'es',
+  fr: 'fr',
+  de: 'de',
+  'pt-BR': 'pt',
+  ru: 'ru',
+  it: 'it',
+  ar: 'ar',
 };
 
 /** Free web translation engines (Chrome's on-device engine lives in chrome-offline.ts). */

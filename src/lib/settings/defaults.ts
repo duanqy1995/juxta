@@ -18,10 +18,51 @@ export const TARGET_LANGUAGES: ReadonlyArray<{
   promptName: string;
 }> = [
   { value: 'zh-CN', label: '简体中文', promptName: 'Simplified Chinese' },
+  { value: 'zh-TW', label: '繁體中文', promptName: 'Traditional Chinese' },
   { value: 'en', label: 'English', promptName: 'English' },
   { value: 'ja', label: '日本語', promptName: 'Japanese' },
   { value: 'ko', label: '한국어', promptName: 'Korean' },
+  { value: 'es', label: 'Español', promptName: 'Spanish' },
+  { value: 'fr', label: 'Français', promptName: 'French' },
+  { value: 'de', label: 'Deutsch', promptName: 'German' },
+  { value: 'pt-BR', label: 'Português (Brasil)', promptName: 'Brazilian Portuguese' },
+  { value: 'ru', label: 'Русский', promptName: 'Russian' },
+  { value: 'it', label: 'Italiano', promptName: 'Italian' },
+  { value: 'ar', label: 'العربية', promptName: 'Arabic' },
 ];
+
+/**
+ * Resolve a sensible initial target language from Chrome's UI locale so non-Chinese users
+ * (e.g. pt-BR, es, fr, de, zh-TW, ja, ko) immediately get their native language on first install.
+ * Falls back to `'zh-CN'` when running outside an extension UI runtime (e.g. unit tests).
+ */
+export function resolveDefaultTargetLanguage(rawLocale?: string): TargetLanguage {
+  const source =
+    rawLocale ??
+    (typeof chrome !== 'undefined' && typeof chrome.i18n?.getUILanguage === 'function'
+      ? chrome.i18n.getUILanguage()
+      : undefined);
+  if (!source) return 'zh-CN';
+  const norm = source.trim().toLowerCase().replace(/_/g, '-');
+  if (!norm) return 'zh-CN';
+
+  if (norm.startsWith('zh')) {
+    if (norm.includes('hant') || norm.endsWith('-tw') || norm.endsWith('-hk') || norm.endsWith('-mo')) {
+      return 'zh-TW';
+    }
+    return 'zh-CN';
+  }
+  if (norm === 'ja' || norm.startsWith('ja-')) return 'ja';
+  if (norm === 'ko' || norm.startsWith('ko-')) return 'ko';
+  if (norm === 'es' || norm.startsWith('es-')) return 'es';
+  if (norm === 'fr' || norm.startsWith('fr-')) return 'fr';
+  if (norm === 'de' || norm.startsWith('de-')) return 'de';
+  if (norm === 'pt' || norm.startsWith('pt-')) return 'pt-BR';
+  if (norm === 'ru' || norm.startsWith('ru-')) return 'ru';
+  if (norm === 'it' || norm.startsWith('it-')) return 'it';
+  if (norm === 'ar' || norm.startsWith('ar-')) return 'ar';
+  return 'en';
+}
 
 export const TRANSLATION_THEMES: ReadonlyArray<{
   value: TranslationTheme;
@@ -240,10 +281,11 @@ export function createDefaultProfiles(): ProviderProfile[] {
 
 export function createDefaultSettings(): UserSettings {
   const profiles = createDefaultProfiles();
+  const targetLang = resolveDefaultTargetLanguage();
   return {
     activeProfileId: profiles[0]?.id ?? '',
     profiles,
-    targetLang: 'zh-CN',
+    targetLang,
     displayMode: 'bilingual',
     theme: 'clean',
     floatingButtonMode: 'auto',
@@ -270,7 +312,7 @@ export function createDefaultSettings(): UserSettings {
     inputTranslate: {
       enabled: true,
       triggerByTripleSpace: false,
-      targetLang: 'en',
+      targetLang: targetLang === 'en' ? 'zh-CN' : 'en',
     },
     readingHooks: createDefaultReadingHooksSettings(),
   };

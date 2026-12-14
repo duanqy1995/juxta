@@ -1,10 +1,10 @@
 {
   "extName": {
-    "message": "Juxta — Bilingual Reader",
+    "message": "Juxta — Bilingual Web, PDF & Subtitle Translator",
     "description": "Extension name shown in Chrome and the Chrome Web Store"
   },
   "extDescription": {
-    "message": "Open-source BYOK bilingual reader for web pages, YouTube, Netflix & PDFs. Free translation built-in; works with any LLM.",
+    "message": "Open-source bilingual translator for web pages, YouTube, Netflix & PDFs. Free built-in engine, AI figure reading & BYOK models.",
     "description": "Short description shown in Chrome Web Store (max 132 chars)"
   },
   "cmdToggleTranslate": {

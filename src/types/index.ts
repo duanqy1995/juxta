@@ -4,7 +4,20 @@ export type DisplayMode = (typeof DISPLAY_MODES)[number];
 export const TRANSLATION_THEMES = ['clean', 'weakening', 'border', 'subtle'] as const;
 export type TranslationTheme = (typeof TRANSLATION_THEMES)[number];
 
-export const TARGET_LANGUAGE_IDS = ['zh-CN', 'en', 'ja', 'ko'] as const;
+export const TARGET_LANGUAGE_IDS = [
+  'zh-CN',
+  'zh-TW',
+  'en',
+  'ja',
+  'ko',
+  'es',
+  'fr',
+  'de',
+  'pt-BR',
+  'ru',
+  'it',
+  'ar',
+] as const;
 export type TargetLanguage = (typeof TARGET_LANGUAGE_IDS)[number];
 
 export const FLOATING_BUTTON_MODE_IDS = ['auto', 'always', 'never'] as const;

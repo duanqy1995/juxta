@@ -6,9 +6,9 @@
 
 **开源的 BYOK（自带 API Key）全能双语阅读、论文 AI 精读与视频字幕浏览器扩展。**
 
-[English](./README.md) · [简体中文](./README.zh-CN.md) · [Chrome 应用商店](https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh) · [最新版下载](https://github.com/duanqy1995/juxta/releases/latest) · [隐私政策](./PRIVACY.md) · [安全说明](./SECURITY.md)
+[English](./README.md) · [简体中文](./README.zh-CN.md) · [Chrome 应用商店](https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github&utm_medium=readme) · [最新版下载](https://github.com/duanqy1995/juxta/releases/latest) · [隐私政策](./PRIVACY.md) · [安全说明](./SECURITY.md)
 
-[![Chrome 应用商店](https://img.shields.io/badge/Chrome%20Web%20Store-%E4%B8%80%E9%94%AE%E5%AE%89%E8%A3%85-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh)
+[![Chrome 应用商店](https://img.shields.io/badge/Chrome%20Web%20Store-%E4%B8%80%E9%94%AE%E5%AE%89%E8%A3%85-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github&utm_medium=readme)
 [![最新版本](https://img.shields.io/github/v/release/duanqy1995/juxta?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=2563eb)](https://github.com/duanqy1995/juxta/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![零遥测](https://img.shields.io/badge/%E9%9A%90%E7%A7%81-%E9%9B%B6%E8%B4%A6%E5%8F%B7%E9%9B%B6%E9%81%A5%E6%B5%8B-16a34a)](#隐私与安全)
@@ -135,7 +135,7 @@ window.dispatchEvent(new CustomEvent('juxta:run', {
 ## 安装方式
 
 ### 方式一：Chrome 应用商店（推荐）
-直接前往 **[Chrome 应用商店](https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh)** 一键安装。
+直接前往 **[Chrome 应用商店](https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github&utm_medium=readme)** 一键安装。
 
 ### 方式二：GitHub Releases 预构建包
 前往 **[Releases](https://github.com/duanqy1995/juxta/releases/latest)** 下载最新版 `juxta-*-chrome.zip`，解压后打开 `chrome://extensions`，开启「开发者模式」并点击「加载已解压的扩展程序」。

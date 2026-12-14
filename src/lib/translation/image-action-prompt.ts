@@ -16,6 +16,11 @@ const SUMMARY_SECTIONS: Record<
     breakdown: '【结构与流程拆解】',
     terms: '【关键标签与术语对照】',
   },
+  'zh-TW': {
+    conclusion: '【一句話結論】',
+    breakdown: '【結構與流程拆解】',
+    terms: '【關鍵標籤與術語對照】',
+  },
   en: {
     conclusion: '[One-Line Takeaway]',
     breakdown: '[Structure & Flow Breakdown]',
@@ -30,6 +35,41 @@ const SUMMARY_SECTIONS: Record<
     conclusion: '[한 줄 핵심 결론]',
     breakdown: '[구조 및 흐름 분석]',
     terms: '[주요 라벨 및 용어 대조]',
+  },
+  es: {
+    conclusion: '[Conclusión en una línea]',
+    breakdown: '[Estructura y flujo]',
+    terms: '[Etiquetas y términos clave]',
+  },
+  fr: {
+    conclusion: '[Conclusion en une phrase]',
+    breakdown: '[Structure et flux]',
+    terms: '[Étiquettes et termes clés]',
+  },
+  de: {
+    conclusion: '[Kernaussage]',
+    breakdown: '[Struktur & Ablauf]',
+    terms: '[Wichtige Beschriftungen & Begriffe]',
+  },
+  'pt-BR': {
+    conclusion: '[Resumo em uma frase]',
+    breakdown: '[Estrutura e fluxo]',
+    terms: '[Rótulos e termos-chave]',
+  },
+  ru: {
+    conclusion: '[Главный вывод]',
+    breakdown: '[Структура и ход процесса]',
+    terms: '[Ключевые подписи и термины]',
+  },
+  it: {
+    conclusion: '[Conclusione in una frase]',
+    breakdown: '[Struttura e flusso]',
+    terms: '[Etichette e termini chiave]',
+  },
+  ar: {
+    conclusion: '[الخلاصة في سطر واحد]',
+    breakdown: '[تحليل البنية والتدفق]',
+    terms: '[التسميات والمصطلحات الرئيسية]',
   },
 };
 

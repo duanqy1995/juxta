@@ -1057,6 +1057,15 @@ export default defineBackground(() => {
     return false;
   });
 
+  chrome.runtime.onInstalled.addListener((details) => {
+    if (details.reason !== 'install') return;
+    // Persist initial auto-detected targetLang once on fresh install and show lightweight quick-start guide.
+    getSettings()
+      .then((initial) => saveSettings(initial))
+      .catch(() => {});
+    chrome.tabs.create({ url: chrome.runtime.getURL('/welcome.html') }).catch(() => {});
+  });
+
   chrome.commands.onCommand.addListener(async (command) => {
     if (command !== 'toggle-translate') return;
     const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });

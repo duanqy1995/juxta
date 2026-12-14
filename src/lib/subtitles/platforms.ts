@@ -100,6 +100,14 @@ export function matchesSubtitleTargetLang(trackLang: string, targetLang: string)
     }
     return normTrack === 'zh' || normTrack.startsWith('zh-');
   }
+  if (normTarget === 'zh-tw') {
+    return (
+      normTrack.includes('hant') ||
+      normTrack.endsWith('-tw') ||
+      normTrack.endsWith('-hk') ||
+      normTrack.endsWith('-mo')
+    );
+  }
 
   const prefix = normTarget.split('-')[0];
   return normTrack === prefix || normTrack.startsWith(`${prefix}-`);

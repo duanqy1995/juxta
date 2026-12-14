@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   detectPageIsTargetLanguage,
   isSampleInTargetLanguage,
+  shouldTranslateText,
 } from '@/lib/page/language';
+import { resolveDefaultTargetLanguage } from '@/lib/settings/defaults';
 
 describe('isSampleInTargetLanguage', () => {
   it('recognizes pure Chinese and Chinese-English mixed tech blogs as zh-CN', () => {
@@ -99,5 +101,47 @@ describe('detectPageIsTargetLanguage', () => {
     enDoc.documentElement.lang = 'en-US';
     enDoc.body.innerHTML = '<div id="root"></div>';
     expect(detectPageIsTargetLanguage(enDoc, 'zh-CN')).toBe(false);
+  });
+
+  it('supports expanded global target languages (pt-BR, es, fr, de, ru, ar, zh-TW) without skipping English pages', () => {
+    const enSentence =
+      'Streaming bilingual translation keeps inline code intact while adapting cleanly to complex layouts.';
+    expect(shouldTranslateText(enSentence, 'pt-BR')).toBe(true);
+    expect(shouldTranslateText(enSentence, 'es')).toBe(true);
+    expect(shouldTranslateText(enSentence, 'fr')).toBe(true);
+    expect(shouldTranslateText(enSentence, 'de')).toBe(true);
+    expect(shouldTranslateText(enSentence, 'ru')).toBe(true);
+    expect(shouldTranslateText(enSentence, 'ar')).toBe(true);
+    expect(shouldTranslateText(enSentence, 'zh-TW')).toBe(true);
+
+    expect(
+      shouldTranslateText(
+        'Esta extensão traduz páginas da web e documentos técnicos para o português com precisão.',
+        'pt-BR',
+      ),
+    ).toBe(false);
+    expect(
+      shouldTranslateText(
+        'Это расширение переводит технические статьи и документы в браузере в реальном времени.',
+        'ru',
+      ),
+    ).toBe(false);
+    expect(
+      shouldTranslateText(
+        'تقوم هذه الإضافة بترجمة صفحات الويب والوثائق التقنية بشكل فوري ومريح للقراءة.',
+        'ar',
+      ),
+    ).toBe(false);
+
+    expect(resolveDefaultTargetLanguage('pt-BR')).toBe('pt-BR');
+    expect(resolveDefaultTargetLanguage('zh-TW')).toBe('zh-TW');
+    expect(resolveDefaultTargetLanguage('zh-HK')).toBe('zh-TW');
+    expect(resolveDefaultTargetLanguage('zh-CN')).toBe('zh-CN');
+    expect(resolveDefaultTargetLanguage('es-MX')).toBe('es');
+    expect(resolveDefaultTargetLanguage('fr-FR')).toBe('fr');
+    expect(resolveDefaultTargetLanguage('de-DE')).toBe('de');
+    expect(resolveDefaultTargetLanguage('ru')).toBe('ru');
+    expect(resolveDefaultTargetLanguage('ar-SA')).toBe('ar');
+    expect(resolveDefaultTargetLanguage('en-US')).toBe('en');
   });
 });

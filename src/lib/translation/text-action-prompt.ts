@@ -12,9 +12,17 @@ const EXPLAIN_SECTION_LABELS: Record<
   { translation: string; meaning: string; points: string }
 > = {
   'zh-CN': { translation: '译文：', meaning: '语境含义：', points: '要点：' },
+  'zh-TW': { translation: '譯文：', meaning: '語境含義：', points: '要點：' },
   en: { translation: 'Translation: ', meaning: 'In Context: ', points: 'Key Points: ' },
   ja: { translation: '訳文：', meaning: '文脈上の意味：', points: 'ポイント：' },
   ko: { translation: '번역: ', meaning: '문맥적 의미: ', points: '핵심 포인트: ' },
+  es: { translation: 'Traducción: ', meaning: 'En contexto: ', points: 'Puntos clave: ' },
+  fr: { translation: 'Traduction : ', meaning: 'En contexte : ', points: 'Points clés : ' },
+  de: { translation: 'Übersetzung: ', meaning: 'Im Kontext: ', points: 'Kernpunkte: ' },
+  'pt-BR': { translation: 'Tradução: ', meaning: 'No contexto: ', points: 'Pontos-chave: ' },
+  ru: { translation: 'Перевод: ', meaning: 'В контексте: ', points: 'Ключевые моменты: ' },
+  it: { translation: 'Traduzione: ', meaning: 'Nel contesto: ', points: 'Punti chiave: ' },
+  ar: { translation: 'الترجمة: ', meaning: 'في السياق: ', points: 'النقاط الرئيسية: ' },
 };
 
 export interface TextActionPromptInput {
