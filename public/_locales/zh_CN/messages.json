@@ -1,10 +1,10 @@
 {
   "extName": {
-    "message": "Juxta · 随心译 — 双语网页、视频字幕与 PDF 翻译",
+    "message": "Juxta · 随心译 — 免费双语网页、YouTube 字幕与 PDF 论文翻译",
     "description": "扩展在 Chrome 与应用商店中显示的名称"
   },
   "extDescription": {
-    "message": "开源双语翻译扩展：支持网页、视频双语字幕、原位 PDF 及论文图表 AI 解读，内置免费翻译并支持自带兼容大模型。",
+    "message": "开源双语翻译扩展：免费翻译网页、YouTube/Netflix 双语字幕、原位 PDF 及 arXiv 论文图表，支持自带大模型。",
     "description": "扩展在 Chrome 应用商店中的简介（不超过 132 字符）"
   },
   "cmdToggleTranslate": {

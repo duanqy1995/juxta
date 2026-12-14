@@ -1,10 +1,10 @@
 {
   "extName": {
-    "message": "Juxta — Bilingual Web, PDF & Subtitle Translator",
+    "message": "Juxta — AI Bilingual Web, PDF & Dual Subtitle Translator",
     "description": "Extension name shown in Chrome and the Chrome Web Store"
   },
   "extDescription": {
-    "message": "Open-source bilingual translator for web pages, YouTube, Netflix & PDFs. Free built-in engine, AI figure reading & BYOK models.",
+    "message": "Open-source bilingual translator: translate web pages, YouTube & Netflix dual subtitles, PDFs & arXiv figures. Free + BYOK AI.",
     "description": "Short description shown in Chrome Web Store (max 132 chars)"
   },
   "cmdToggleTranslate": {

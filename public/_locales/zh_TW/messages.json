@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Juxta · 隨心譯 — 免費雙語網頁、YouTube 字幕與 PDF 論文翻譯",
+    "description": "擴充功能在 Chrome 與線上應用程式商店中顯示的名稱"
+  },
+  "extDescription": {
+    "message": "開源雙語翻譯擴充功能：免費翻譯網頁、YouTube/Netflix 雙語字幕、原位 PDF 與 arXiv 論文圖表，支援自帶大模型。",
+    "description": "擴充功能在 Chrome 線上應用程式商店中的簡介（不超過 132 字元）"
+  },
+  "cmdToggleTranslate": {
+    "message": "翻譯目前頁面 / 還原原文",
+    "description": "切換整頁雙語翻譯的快速鍵說明"
+  }
+}

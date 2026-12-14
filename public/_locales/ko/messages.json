@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Juxta — 무료 이중언어 번역기 (웹페이지·YouTube 자막·PDF 논문)",
+    "description": "Chrome 및 Chrome 웹 스토어에 표시되는 확장 프로그램 이름"
+  },
+  "extDescription": {
+    "message": "오픈소스 이중언어 번역 확장 프로그램. 웹페이지, YouTube·Netflix 이중 자막, PDF 및 arXiv 논문 도표 AI 해설 지원. 무료 내장 및 BYOK 지원.",
+    "description": "Chrome 웹 스토어에 표시되는 짧은 설명 (최대 132자)"
+  },
+  "cmdToggleTranslate": {
+    "message": "현재 페이지 번역 / 원문 복원",
+    "description": "페이지 번역 전환 단축키 설명"
+  }
+}

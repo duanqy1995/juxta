@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Juxta — Tradutor Bilíngue Web, PDF e Legendas Duplas",
+    "description": "Nome da extensão no Chrome e na Chrome Web Store"
+  },
+  "extDescription": {
+    "message": "Tradutor bilíngue de código aberto: traduza páginas web, legendas duplas no YouTube e Netflix, PDFs e gráficos do arXiv. Grátis.",
+    "description": "Descrição curta na Chrome Web Store (máximo 132 caracteres)"
+  },
+  "cmdToggleTranslate": {
+    "message": "Traduzir página atual / Restaurar original",
+    "description": "Descrição do atalho para alternar a tradução da página"
+  }
+}

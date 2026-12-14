@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Juxta — 無料バイリンガル翻訳（Web・YouTube 字幕・PDF 論文）",
+    "description": "Chrome および Chrome ウェブストアに表示される拡張機能名"
+  },
+  "extDescription": {
+    "message": "オープンソースの対訳翻訳拡張機能。Webページ、YouTube・Netflix の二言語字幕、PDF、arXiv 図表の AI 解説に対応。無料翻訳内蔵・BYOK対応。",
+    "description": "Chrome ウェブストアに表示される短い説明（132文字以内）"
+  },
+  "cmdToggleTranslate": {
+    "message": "現在のページを翻訳 / 原文に戻す",
+    "description": "ページ翻訳切り替えショートカットの説明"
+  }
+}
