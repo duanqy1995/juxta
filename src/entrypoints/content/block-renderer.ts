@@ -6,6 +6,7 @@ import {
   unwrapInlineRun,
   type PreservedLinkMeta,
 } from '@/lib/page/dom-extractor';
+import { syncSvgForeignObjectLayout } from '@/lib/page/svg-layout';
 import type { DisplayMode, TargetLanguage, TranslationTheme } from '@/types';
 
 const INLINE_MAX_CHARS = 28;
@@ -24,9 +25,17 @@ export interface RenderableBlock {
   errorMessage?: string;
 }
 
-function isShortInlineText(sourceText: string): boolean {
-  const plain = stripInlinePlaceholders(sourceText).trim();
-  return plain.length > 0 && plain.length <= INLINE_MAX_CHARS && !plain.includes('\n');
+function isShortInlineText(block: RenderableBlock): boolean {
+  const plain = stripInlinePlaceholders(block.sourceText).trim();
+  if (plain.length === 0 || plain.length > INLINE_MAX_CHARS || plain.includes('\n')) return false;
+  // Include rendered text of inline placeholders (e.g. code, math, protected URLs) so lines like
+  // "Github Repo: https://github.com/org/repo" render cleanly as a block underneath instead of wrapping mid-phrase.
+  let visibleLen = plain.length;
+  for (const el of block.placeholders.values()) {
+    visibleLen += (el.textContent ?? '').trim().length;
+  }
+  const hostTextLen = (block.element.textContent ?? '').replace(/\s+/g, ' ').trim().length;
+  return Math.max(visibleLen, hostTextLen) <= INLINE_MAX_CHARS;
 }
 
 export function applyBlockAppearance(
@@ -46,6 +55,7 @@ export function applyBlockAppearance(
   block.element.setAttribute('data-jx-theme', theme);
   block.transEl.setAttribute('data-jx-theme', theme);
   block.transEl.setAttribute('data-jx-mode', isReplaceReady ? 'replace' : 'bilingual');
+  syncSvgForeignObjectLayout(block.element);
 }
 
 function getTypographySource(el: HTMLElement): HTMLElement {
@@ -114,7 +124,7 @@ function ensureTransElement(
   span.setAttribute('lang', targetLang);
   const hostWidth = block.element.getBoundingClientRect().width;
   const isNarrowCell = hostWidth > 0 && hostWidth < 220;
-  if (isShortInlineText(block.sourceText) && !isNarrowCell) {
+  if (isShortInlineText(block) && !isNarrowCell) {
     span.setAttribute('data-jx-inline', '1');
   }
 
@@ -210,6 +220,7 @@ export function markBlockFailed(
     event.stopPropagation();
     onRetry();
   };
+  syncSvgForeignObjectLayout(block.element);
 }
 
 export function cleanupBlockDom(block: RenderableBlock, unwrap = true): void {
@@ -229,5 +240,6 @@ export function cleanupBlockDom(block: RenderableBlock, unwrap = true): void {
   block.element.style.removeProperty('--jx-orig-font-weight');
   block.element.style.removeProperty('--jx-orig-line-height');
   block.element.style.removeProperty('--jx-orig-color');
+  syncSvgForeignObjectLayout(block.element);
   if (unwrap) unwrapInlineRun(block.element);
 }
