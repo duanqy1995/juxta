@@ -97,7 +97,10 @@ export async function isFileSchemeAccessAllowed(): Promise<boolean> {
 
 export function getExtensionDetailsUrl(): string | null {
   try {
-    return chrome.runtime?.id ? `chrome://extensions/?id=${chrome.runtime.id}` : null;
+    if (!chrome.runtime?.id) return null;
+    const root = chrome.runtime.getURL?.('') ?? '';
+    if (root.startsWith('moz-extension://')) return null;
+    return `chrome://extensions/?id=${chrome.runtime.id}`;
   } catch {
     return null;
   }

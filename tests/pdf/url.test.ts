@@ -3,6 +3,7 @@ import {
   derivePdfTitle,
   fetchSafeRemotePdf,
   getArxivHtmlUrl,
+  getExtensionDetailsUrl,
   isPdfUrl,
   parseLocalPdfFileUrl,
 } from '@/lib/pdf/url';
@@ -149,5 +150,21 @@ describe('pdf-url helpers', () => {
     );
     expect(denied.status).toBe(403);
     expect(redirectedDeniedFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns null from getExtensionDetailsUrl on Firefox moz-extension origins', () => {
+    const prev = (globalThis as { chrome?: unknown }).chrome;
+    try {
+      (globalThis as { chrome?: unknown }).chrome = {
+        runtime: { id: 'juxta@duanqy1995.github.io', getURL: () => 'moz-extension://abc/' },
+      };
+      expect(getExtensionDetailsUrl()).toBeNull();
+      (globalThis as { chrome?: unknown }).chrome = {
+        runtime: { id: 'abc123', getURL: () => 'chrome-extension://abc123/' },
+      };
+      expect(getExtensionDetailsUrl()).toBe('chrome://extensions/?id=abc123');
+    } finally {
+      (globalThis as { chrome?: unknown }).chrome = prev;
+    }
   });
 });

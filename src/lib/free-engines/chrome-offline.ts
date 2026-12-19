@@ -162,6 +162,13 @@ export type OffscreenTranslateResponse =
 let creating: Promise<void> | null = null;
 
 async function ensureOffscreenDocument(): Promise<void> {
+  if (
+    import.meta.env.FIREFOX ||
+    typeof chrome.runtime?.getContexts !== 'function' ||
+    typeof chrome.offscreen?.createDocument !== 'function'
+  ) {
+    throw new SafeUserError(t('error.chromeAi.unsupported'));
+  }
   const contexts = await chrome.runtime.getContexts({
     contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
     documentUrls: [chrome.runtime.getURL('offscreen.html')],

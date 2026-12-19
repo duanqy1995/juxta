@@ -3,6 +3,7 @@ import {
   checkChromeAiAvailability,
   createChromeAiTranslator,
   detectSourceLanguage,
+  translateWithChromeAi,
   type TranslatorApi,
 } from '@/lib/free-engines/chrome-offline';
 
@@ -48,5 +49,17 @@ describe('chrome-ai', () => {
     const translateTexts = createChromeAiTranslator(api, null);
     expect(await translateTexts(['你好世界'], 'zh-CN')).toEqual(['你好世界']);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('fails cleanly when offscreen/getContexts APIs are missing (e.g. Firefox)', async () => {
+    const prev = (globalThis as { chrome?: unknown }).chrome;
+    (globalThis as { chrome?: unknown }).chrome = { runtime: {} };
+    try {
+      await expect(
+        translateWithChromeAi(['Hello'], 'zh-CN', new AbortController().signal),
+      ).rejects.toThrow('Chrome 138+');
+    } finally {
+      (globalThis as { chrome?: unknown }).chrome = prev;
+    }
   });
 });
