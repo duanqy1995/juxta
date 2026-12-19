@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import { getUiLocale, t } from '@/lib/i18n';
-import type { TabMessage } from '@/lib/messaging';
+import { sendToBackground, type TabMessage } from '@/lib/messaging';
+import {
+  CHROME_STORE_REVIEWS_URL,
+  ensureReviewPromptState,
+  markReviewPromptClicked,
+  markReviewPromptDismissed,
+  shouldShowReviewPrompt,
+  type ReviewPromptState,
+} from '@/lib/settings/review-prompt';
 import {
   buildPdfViewerUrl,
   getArxivHtmlUrl,
@@ -67,6 +75,10 @@ export default function App() {
   const [activeTabUrl, setActiveTabUrl] = useState<string>('');
   const [actualShortcut, setActualShortcut] = useState<string>(getToggleShortcutLabel());
   const [fileAccessAllowed, setFileAccessAllowed] = useState<boolean>(true);
+  const [reviewState, setReviewState] = useState<ReviewPromptState | null>(null);
+  const [globalUsage, setGlobalUsage] = useState<{ requests: number; cacheHits: number } | null>(
+    null,
+  );
   const [tabStatus, setTabStatus] = useState<'ready' | 'pdf' | 'need-reload' | 'unsupported'>(
     'ready',
   );
@@ -76,6 +88,10 @@ export default function App() {
     getSettings().then(setSettings);
     readBoundToggleShortcut().then(setActualShortcut);
     isFileSchemeAccessAllowed().then(setFileAccessAllowed);
+    ensureReviewPromptState().then(setReviewState);
+    sendToBackground({ type: 'GET_GLOBAL_USAGE' })
+      .then((u) => setGlobalUsage({ requests: u.requests ?? 0, cacheHits: u.cacheHits ?? 0 }))
+      .catch(() => {});
 
     (async () => {
       const tab = await getActiveTab();
@@ -229,6 +245,18 @@ export default function App() {
       const next = await sendToActiveTab({ type: 'GET_PAGE_STATUS' });
       if (next) setPageState(next);
     }
+  };
+
+  const showReviewHint = shouldShowReviewPrompt(reviewState, globalUsage);
+
+  const handleOpenReview = async () => {
+    setReviewState(await markReviewPromptClicked());
+    chrome.tabs.create({ url: CHROME_STORE_REVIEWS_URL });
+    window.close();
+  };
+
+  const handleDismissReview = async () => {
+    setReviewState(await markReviewPromptDismissed());
   };
 
   return (
@@ -577,6 +605,30 @@ export default function App() {
           </button>
         </div>
       </section>
+
+      {showReviewHint && (
+        <div
+          data-testid="review-prompt"
+          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/75 px-2.5 py-1.5 text-[11px] text-slate-500"
+        >
+          <button
+            type="button"
+            onClick={() => void handleOpenReview()}
+            className="cursor-pointer text-left leading-snug transition hover:text-blue-600"
+          >
+            {t('popup.reviewHint')}
+          </button>
+          <button
+            type="button"
+            aria-label={t('popup.reviewDismiss')}
+            title={t('popup.reviewDismiss')}
+            onClick={() => void handleDismissReview()}
+            className="shrink-0 cursor-pointer rounded px-1 py-0.5 text-xs leading-none text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-600"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <footer className="flex items-center justify-between px-1 text-[11px] text-slate-400">
         <button

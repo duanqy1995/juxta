@@ -36,6 +36,7 @@ import {
   loadSecrets,
   saveSecrets,
 } from '@/lib/settings/secrets';
+import { ensureReviewPromptState } from '@/lib/settings/review-prompt';
 import {
   SETTINGS_STORAGE_KEY,
   getSettings,
@@ -1128,6 +1129,8 @@ export default defineBackground(() => {
   });
 
   chrome.runtime.onInstalled.addListener((details) => {
+    // Idempotently initialize review reminder clock on fresh install AND updates so existing users are counted.
+    ensureReviewPromptState().catch(() => {});
     if (details.reason !== 'install') return;
     // Persist initial auto-detected targetLang once on fresh install and show lightweight quick-start guide.
     getSettings()

@@ -235,6 +235,8 @@ export const en = {
   'popup.targetLangSameHint': 'This page is already in your target language (auto-translate skipped); click the button above to translate anyway.',
   'popup.hoverHint': 'Hold {key} + hover paragraph to translate',
   'popup.floatingHiddenHere': 'Floating button hidden on this site · Restore',
+  'popup.reviewHint': 'Finding Juxta helpful? Leave a review on Chrome Web Store →',
+  'popup.reviewDismiss': 'Dismiss',
   'options.pageTitle': 'Juxta Settings',
   'options.subtitle': 'Bilingual reading for webpages, YouTube, Netflix & PDF — zero account, full BYOK',
   'options.originClearedNotice': 'Base URL domain changed; the previous API key was cleared to protect your credentials.',

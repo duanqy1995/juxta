@@ -232,6 +232,8 @@ export const zhCN: Record<MessageKey, string> = {
   'popup.targetLangSameHint': '当前网页已是目标语言（不会自动触发翻译），仍可点击上方按钮强制翻译',
   'popup.hoverHint': '按住 {key} + 鼠标悬停段落即可单段翻译',
   'popup.floatingHiddenHere': '已在此站隐藏悬浮球 · 点击恢复',
+  'popup.reviewHint': '觉得 Juxta 好用？去 Chrome 商店留条评价支持开源 →',
+  'popup.reviewDismiss': '关闭',
   'options.pageTitle': 'Juxta · 随心译设置',
   'options.subtitle': '网页、YouTube / Netflix 字幕与 PDF 双语对照 —— 零账号、自带模型全功能开放',
   'options.originClearedNotice': '检测到接口域名已变更，为保护密钥安全已清空原域名的 API Key，请重新填写',
