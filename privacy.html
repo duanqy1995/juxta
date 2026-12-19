@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy Policy / 隐私政策 — Juxta · 随心译</title>
+    <meta
+      name="description"
+      content="Privacy Policy for Juxta, an open-source BYOK bilingual reader and translator Chrome extension. Zero backend server, zero telemetry, local-only API key storage."
+    />
+    <link rel="canonical" href="https://duanqy1995.github.io/juxta/privacy.html" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a class="brand" href="./">
+          <img src="./assets/icon-128.png" alt="Juxta logo" width="30" height="30" />
+          <span class="brand-name">Juxta</span>
+          <span class="brand-tag">Privacy</span>
+        </a>
+        <div class="nav-actions">
+          <a class="btn-secondary" href="./">← Home / 返回首页</a>
+          <a
+            class="btn-primary"
+            href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Chrome Web Store
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="doc-page">
+      <div class="container">
+        <article class="doc-card">
+          <h1>Privacy Policy / 隐私政策 — Juxta · 随心译</h1>
+          <p class="doc-meta">
+            Last updated: 2026-12-15 · Source:
+            <a
+              href="https://github.com/duanqy1995/juxta/blob/main/PRIVACY.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              style="text-decoration: underline"
+              >PRIVACY.md</a
+            >
+          </p>
+
+          <h2>English — Summary</h2>
+          <p>
+            <strong>Juxta</strong> is an open-source, Bring-Your-Own-Key (BYOK) bilingual reading and
+            translation Chrome extension.
+            <strong
+              >The project does not operate a backend server, require a Juxta account, sell user
+              data, or collect analytics or browsing-history logs.</strong
+            >
+            When you translate text, figures, PDFs, or subtitles using an online engine, the selected
+            content is sent directly from your browser to the translation or AI provider you chose.
+          </p>
+
+          <h2>Local Storage &amp; API Key Isolation</h2>
+          <ul>
+            <li>
+              <strong>Preferences &amp; Profiles (<code>chrome.storage.local</code>):</strong>
+              Target language, display mode, glossary, site rules, provider URLs/model names (with
+              API keys stripped), and local usage counters.
+            </li>
+            <li>
+              <strong>API Keys (<code>juxta-secrets-v1</code> IndexedDB):</strong> Stored strictly
+              in the extension origin and bound to each endpoint's origin so webpage scripts cannot
+              access them. Keys are automatically stripped when exporting provider templates.
+            </li>
+            <li>
+              <strong>Translation Caches:</strong> Stored locally in IndexedDB to speed up revisits
+              and clearable anytime from Options. Uninstalling the extension removes all local data
+              immediately.
+            </li>
+          </ul>
+
+          <h2>External Network Requests &amp; Permissions</h2>
+          <ul>
+            <li>
+              <strong>Your Configured Provider (BYOK):</strong> Requests go directly from the
+              extension Service Worker to your configured endpoint (OpenAI, Anthropic, Google
+              Gemini, DeepSeek, OpenRouter, custom gateway, or local Ollama).
+            </li>
+            <li>
+              <strong>Built-in Free Engines:</strong> Microsoft Translator, Google Translate, or
+              Chrome's on-device offline Translator API (100% local, zero network transmission).
+            </li>
+            <li>
+              <strong>Permissions:</strong> <code>storage</code> (local preferences),
+              <code>activeTab</code> (active tab state, PDF viewer handoff, and optional visible-tab
+              crop for anti-hotlink images), <code>offscreen</code> (Chrome offline translator), and
+              host permissions required to render bilingual translations and call user-chosen
+              endpoints.
+            </li>
+            <li>
+              <strong>Limited Use:</strong> Juxta uses data solely to provide its disclosed
+              translation and bilingual reading features and adheres to the Chrome Web Store User
+              Data Policy, including Limited Use requirements.
+            </li>
+          </ul>
+
+          <h2>简体中文 — 隐私承诺</h2>
+          <p>
+            <strong>Juxta · 随心译</strong>是一款开源的 BYOK（自带 API Key）双语阅读浏览器扩展。
+            <strong
+              >本项目不部署自建后端，不要求注册账号，不出售用户数据，不包含任何统计埋点、广告脚本或远程代码加载。</strong
+            >
+          </p>
+          <ul>
+            <li>
+              <strong>本地存储与密钥隔离：</strong>偏好设置存于
+              <code>chrome.storage.local</code>；API Key 单独存于扩展隔离源的 IndexedDB
+              （<code>juxta-secrets-v1</code>）并与接口域名绑定，普通网页脚本无法读取，导出模板自动脱敏。
+            </li>
+            <li>
+              <strong>直连你选择的服务商：</strong>在线翻译或读图时，内容仅由浏览器直接发送至你选定的免费引擎或自备大模型端点（如
+              DeepSeek、Gemini、Claude、OpenAI、OpenRouter 或本地 Ollama）；选择 Chrome
+              端侧离线翻译时零出网。
+            </li>
+            <li>
+              <strong>本地 PDF 与字幕：</strong>本地 PDF 在本机内存解析，不上传原文件；YouTube /
+              Netflix 仅只读复用播放器已有字幕轨。
+            </li>
+            <li>
+              <strong>数据控制与联系：</strong>可随时在设置页删除密钥、清空缓存或卸载扩展立即清除全部本地数据。如有隐私或安全问题，请前往
+              <a
+                href="https://github.com/duanqy1995/juxta/issues"
+                target="_blank"
+                rel="noopener noreferrer"
+                style="text-decoration: underline"
+                >GitHub Issues</a
+              >
+              联系。
+            </li>
+          </ul>
+        </article>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="./assets/icon-32.png" alt="" width="20" height="20" />
+          <span>Juxta · 随心译</span>
+        </div>
+        <div class="footer-links">
+          <a href="./">Home</a>
+          <a href="https://github.com/duanqy1995/juxta" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
