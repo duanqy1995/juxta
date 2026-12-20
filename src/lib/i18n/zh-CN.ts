@@ -233,6 +233,7 @@ export const zhCN: Record<MessageKey, string> = {
   'popup.hoverHint': '按住 {key} + 鼠标悬停段落即可单段翻译',
   'popup.floatingHiddenHere': '已在此站隐藏悬浮球 · 点击恢复',
   'popup.reviewHint': '觉得 Juxta 好用？去 Chrome 商店留条评价支持开源 →',
+  'popup.reviewHintEdge': '觉得 Juxta 好用？去 Edge 商店留条评价支持开源 →',
   'popup.reviewDismiss': '关闭',
   'options.pageTitle': 'Juxta · 随心译设置',
   'options.subtitle': '网页、YouTube / Netflix 字幕与 PDF 双语对照 —— 零账号、自带模型全功能开放',

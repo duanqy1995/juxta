@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { getUiLocale, t } from '@/lib/i18n';
 import { sendToBackground, type TabMessage } from '@/lib/messaging';
 import {
-  CHROME_STORE_REVIEWS_URL,
   ensureReviewPromptState,
+  getStoreReviewsUrl,
   markReviewPromptClicked,
   markReviewPromptDismissed,
+  resolveReviewStoreTarget,
   shouldShowReviewPrompt,
   type ReviewPromptState,
 } from '@/lib/settings/review-prompt';
@@ -248,10 +249,11 @@ export default function App() {
   };
 
   const showReviewHint = shouldShowReviewPrompt(reviewState, globalUsage);
+  const reviewStoreTarget = resolveReviewStoreTarget();
 
   const handleOpenReview = async () => {
     setReviewState(await markReviewPromptClicked());
-    chrome.tabs.create({ url: CHROME_STORE_REVIEWS_URL });
+    chrome.tabs.create({ url: getStoreReviewsUrl(reviewStoreTarget) });
     window.close();
   };
 
@@ -616,7 +618,7 @@ export default function App() {
             onClick={() => void handleOpenReview()}
             className="cursor-pointer text-left leading-snug transition hover:text-blue-600"
           >
-            {t('popup.reviewHint')}
+            {t(reviewStoreTarget === 'edge' ? 'popup.reviewHintEdge' : 'popup.reviewHint')}
           </button>
           <button
             type="button"

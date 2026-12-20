@@ -42,6 +42,7 @@
       'nav.faq': 'FAQ',
       'cta.installShort': 'Add to Chrome',
       'cta.installChrome': 'Install from Chrome Web Store — Free',
+      'cta.installEdge': 'Install from Edge Add-ons',
       'cta.viewGithub': 'View Source on GitHub',
       'cta.downloadZip': 'Download Latest ZIP',
       'cta.feedback': 'Request a Feature / Report Issue',
@@ -140,7 +141,7 @@
         'Google Chrome and Chromium-based desktop browsers (Microsoft Edge, Brave, Arc, Vivaldi) on macOS, Windows, Linux, and ChromeOS.',
       'final.title': 'Ready to Read Without Language Barriers?',
       'final.subtitle':
-        'Install Juxta in one click from the Chrome Web Store, or inspect and build the MIT-licensed source on GitHub.',
+        'Install Juxta in one click from the Chrome Web Store or Microsoft Edge Add-ons, or inspect and build the MIT-licensed source on GitHub.',
       'guides.title': 'Deep-Dive Guides',
       'guides.subtitle':
         'Practical workflows, honest comparisons, and copy-paste setup guides for every reading scenario.',
@@ -180,6 +181,7 @@
       'nav.faq': '常见问题',
       'cta.installShort': '添加到 Chrome',
       'cta.installChrome': '前往 Chrome 商店免费安装',
+      'cta.installEdge': '前往 Edge 商店安装',
       'cta.viewGithub': '查看 GitHub 源码',
       'cta.downloadZip': '下载最新 ZIP 安装包',
       'cta.feedback': '提需求 / 反馈问题',
@@ -275,7 +277,7 @@
       'faq.a4':
         '支持 Google Chrome 以及所有 Chromium 内核桌面浏览器（Edge、Brave、Arc、Vivaldi 等），覆盖 macOS、Windows、Linux 与 ChromeOS。',
       'final.title': '现在开始无障碍双语精读',
-      'final.subtitle': '前往 Chrome 商店一键安装，或在 GitHub 查看 MIT 开源代码与最新版本。',
+      'final.subtitle': '前往 Chrome 或 Edge 商店一键安装，或在 GitHub 查看 MIT 开源代码与最新版本。',
       'guides.title': '深度指南与方案对比',
       'guides.subtitle': '覆盖选型对比、论文读图、本地 PDF、视频字幕与 Ollama 离线配置，开箱即用。',
       'guides.cmp.kicker': '选型对比',

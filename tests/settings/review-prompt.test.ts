@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CHROME_STORE_REVIEWS_URL,
+  EDGE_STORE_REVIEWS_URL,
   REVIEW_PROMPT_MIN_ACTIONS,
   REVIEW_PROMPT_MIN_AGE_MS,
+  getStoreReviewsUrl,
   normalizeReviewPromptState,
+  resolveReviewStoreTarget,
   shouldShowReviewPrompt,
 } from '@/lib/settings/review-prompt';
 
@@ -45,5 +49,48 @@ describe('review-prompt helpers', () => {
 
     expect(shouldShowReviewPrompt({ ...mature, dismissedAt: now }, heavyUsage, now)).toBe(false);
     expect(shouldShowReviewPrompt({ ...mature, clickedAt: now }, heavyUsage, now)).toBe(false);
+  });
+
+  it('prefers manifest update_url over browser UA when picking the review store', () => {
+    expect(
+      resolveReviewStoreTarget({
+        updateUrl: 'https://edge.microsoft.com/extensionwebstorebase/v1/crx',
+        userAgent: 'Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36',
+      }),
+    ).toBe('edge');
+    expect(
+      resolveReviewStoreTarget({
+        updateUrl: 'https://clients2.google.com/service/update2/crx',
+        userAgent: 'Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+      }),
+    ).toBe('chrome');
+  });
+
+  it('falls back to UA brands / userAgent for unpacked or dev builds and maps store URLs', () => {
+    expect(
+      resolveReviewStoreTarget({
+        brands: [{ brand: 'Chromium' }, { brand: 'Microsoft Edge' }],
+        userAgent: 'Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36',
+      }),
+    ).toBe('edge');
+    expect(
+      resolveReviewStoreTarget({
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) AppleWebKit/537.36 Edg/131.0.0.0',
+      }),
+    ).toBe('edge');
+    expect(
+      resolveReviewStoreTarget({
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+      }),
+    ).toBe('chrome');
+    expect(resolveReviewStoreTarget({})).toBe('chrome');
+
+    expect(getStoreReviewsUrl('chrome')).toBe(CHROME_STORE_REVIEWS_URL);
+    expect(getStoreReviewsUrl('edge')).toBe(EDGE_STORE_REVIEWS_URL);
+    expect(EDGE_STORE_REVIEWS_URL).toContain(
+      'https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?',
+    );
+    expect(EDGE_STORE_REVIEWS_URL).not.toContain('/reviews');
+    expect(EDGE_STORE_REVIEWS_URL).toContain('utm_source=extension_popup');
   });
 });

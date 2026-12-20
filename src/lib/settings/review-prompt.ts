@@ -16,6 +16,59 @@ export const REVIEW_PROMPT_MIN_AGE_MS = REVIEW_PROMPT_MIN_DAYS * 24 * 60 * 60 * 
 export const CHROME_STORE_REVIEWS_URL =
   'https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh/reviews?utm_source=extension_popup&utm_medium=review_hint&utm_campaign=rating_growth';
 
+// Edge Add-ons does not serve a separate /reviews sub-route (returns 404); link to the listing page.
+export const EDGE_STORE_REVIEWS_URL =
+  'https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?utm_source=extension_popup&utm_medium=review_hint&utm_campaign=rating_growth';
+
+export type ReviewStoreTarget = 'chrome' | 'edge';
+
+export interface ReviewStoreEnv {
+  updateUrl?: string;
+  userAgent?: string;
+  brands?: ReadonlyArray<{ brand: string }>;
+}
+
+/**
+ * Picks the matching store listing for the review hint:
+ * 1. Prefer the manifest `update_url` when installed from a store (so Edge users who
+ *    installed via Chrome Web Store still land on the store they can actually review).
+ * 2. Fall back to browser brand / UA detection for unpacked or dev builds.
+ */
+export function resolveReviewStoreTarget(env?: ReviewStoreEnv): ReviewStoreTarget {
+  let updateUrl = env?.updateUrl;
+  if (updateUrl === undefined && env === undefined) {
+    try {
+      updateUrl = chrome.runtime?.getManifest?.().update_url;
+    } catch {
+      // ignore missing runtime API in non-extension contexts
+    }
+  }
+  if (typeof updateUrl === 'string' && updateUrl.length > 0) {
+    if (/edge\.microsoft\.com/i.test(updateUrl)) return 'edge';
+    if (/clients2\.google\.com/i.test(updateUrl)) return 'chrome';
+  }
+
+  const nav =
+    env === undefined && typeof globalThis !== 'undefined'
+      ? (globalThis.navigator as
+          | (Navigator & { userAgentData?: { brands?: ReadonlyArray<{ brand: string }> } })
+          | undefined)
+      : undefined;
+  const brands = env?.brands ?? nav?.userAgentData?.brands;
+  if (brands?.some((item) => /Microsoft Edge/i.test(item.brand))) {
+    return 'edge';
+  }
+  const userAgent = env?.userAgent ?? nav?.userAgent ?? '';
+  if (/\bEdg(?:e|A|iOS)?\//i.test(userAgent)) {
+    return 'edge';
+  }
+  return 'chrome';
+}
+
+export function getStoreReviewsUrl(target: ReviewStoreTarget): string {
+  return target === 'edge' ? EDGE_STORE_REVIEWS_URL : CHROME_STORE_REVIEWS_URL;
+}
+
 export interface ReviewPromptState {
   firstSeenAt: number;
   dismissedAt?: number;

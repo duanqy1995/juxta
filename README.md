@@ -8,9 +8,10 @@
 
 **Bilingual Webpages · arXiv Reading Hooks & Figure Vision · In-Place PDFs · YouTube & Netflix Subtitles**
 
-[English](./README.md) · [简体中文](./README.zh-CN.md) · [Chrome Web Store](https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github&utm_medium=readme) · [Latest Release](https://github.com/duanqy1995/juxta/releases/latest) · [Privacy](./PRIVACY.md) · [Security](./SECURITY.md)
+[English](./README.md) · [简体中文](./README.zh-CN.md) · [Chrome Web Store](https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github&utm_medium=readme) · [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?utm_source=github&utm_medium=readme) · [Latest Release](https://github.com/duanqy1995/juxta/releases/latest) · [Privacy](./PRIVACY.md) · [Security](./SECURITY.md)
 
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github&utm_medium=readme)
+[![Edge Add-ons](https://img.shields.io/badge/Edge%20Add--ons-Install-0078D7)](https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?utm_source=github&utm_medium=readme)
 [![Latest Release](https://img.shields.io/github/v/release/duanqy1995/juxta?label=Release&color=2563eb)](https://github.com/duanqy1995/juxta/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Zero Telemetry](https://img.shields.io/badge/Privacy-Zero%20Telemetry-16a34a)](#privacy--security)
@@ -168,8 +169,8 @@ See [PRIVACY.md](./PRIVACY.md) and [SECURITY.md](./SECURITY.md) for full details
 
 ## Install
 
-### Option 1: Chrome Web Store (Recommended)
-Install directly from the **[Chrome Web Store](https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github&utm_medium=readme)**.
+### Option 1: Chrome Web Store / Edge Add-ons (Recommended)
+Install directly from the **[Chrome Web Store](https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github&utm_medium=readme)** or **[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?utm_source=github&utm_medium=readme)**.
 
 ### Option 2: GitHub Releases Prebuilt Zip
 Download the latest `juxta-*-chrome.zip` from **[Releases](https://github.com/duanqy1995/juxta/releases/latest)**, unzip it, open `chrome://extensions`, enable **Developer mode**, and click **Load unpacked**.

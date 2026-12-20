@@ -236,6 +236,7 @@ export const en = {
   'popup.hoverHint': 'Hold {key} + hover paragraph to translate',
   'popup.floatingHiddenHere': 'Floating button hidden on this site · Restore',
   'popup.reviewHint': 'Finding Juxta helpful? Leave a review on Chrome Web Store →',
+  'popup.reviewHintEdge': 'Finding Juxta helpful? Leave a review on Edge Add-ons →',
   'popup.reviewDismiss': 'Dismiss',
   'options.pageTitle': 'Juxta Settings',
   'options.subtitle': 'Bilingual reading for webpages, YouTube, Netflix & PDF — zero account, full BYOK',
