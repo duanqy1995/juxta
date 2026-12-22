@@ -41,6 +41,11 @@ describe('splitLongText', () => {
     const one = 'x'.repeat(500);
     expect(splitLongText(one)).toEqual([one]);
   });
+
+  it('keeps multi-line <br>/pre-wrap blocks intact so line breaks are never flattened on rejoin', () => {
+    const multi = `1. ${'A'.repeat(250)}.\n2. ${'B'.repeat(250)}.\n3. ${'C'.repeat(250)}.`;
+    expect(splitLongText(multi)).toEqual([multi]);
+  });
 });
 
 describe('joinSegmentTranslations', () => {

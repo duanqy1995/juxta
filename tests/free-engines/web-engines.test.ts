@@ -270,6 +270,38 @@ describe('Google engine', () => {
       client.translateTexts('google', ['a'], 'zh-CN', new AbortController().signal),
     ).rejects.toThrow(/谷歌翻译当前不可用.*切换到微软翻译/);
   });
+
+  it('splits multi-line <br> blocks per line on free engines so line breaks survive verbatim', async () => {
+    const { fetchImpl, calls } = mockFetch((_url, init) => {
+      const inputs = JSON.parse(String(init.body)) as string[];
+      return {
+        status: 200,
+        body: JSON.stringify(inputs.map((text) => ({ translations: [{ text: `译:${text}` }] }))),
+      };
+    });
+    const client = createFreeEngineClient({ fetchImpl });
+    const updates: Array<{ id: number; text: string; done: boolean }> = [];
+    await client.createBatchTranslator('microsoft')({
+      items: [{ id: 1, text: '1. First rule.\n2. Second rule.\n\n3. Third rule.' }],
+      targetLang: 'zh-CN',
+      profile: {} as never,
+      signal: new AbortController().signal,
+      onUpdate: (u) => updates.push(u),
+    });
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(String(calls[0].init.body))).toEqual([
+      '1. First rule.',
+      '2. Second rule.',
+      '3. Third rule.',
+    ]);
+    expect(updates).toEqual([
+      {
+        id: 1,
+        text: '译:1. First rule.\n译:2. Second rule.\n\n译:3. Third rule.',
+        done: true,
+      },
+    ]);
+  });
 });
 
 describe('cache scope', () => {

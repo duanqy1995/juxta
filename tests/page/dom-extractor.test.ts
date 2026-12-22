@@ -101,6 +101,25 @@ describe('extractTextWithPlaceholders & buildTranslatedFragment', () => {
     inlineHost.appendChild(inlineProseFrag);
     expect(inlineHost.querySelector('a')?.className).toBe('jx-trans-link');
   });
+
+  it('preserves <br> and pre-wrap line breaks instead of collapsing numbered lists into one paragraph', () => {
+    const div = document.createElement('div');
+    div.innerHTML =
+      '1. First operating rule.<br>2. Second operating rule.<br>3. Third operating rule.';
+    const { text } = extractTextWithPlaceholders(div);
+    expect(text).toBe(
+      '1. First operating rule.\n2. Second operating rule.\n3. Third operating rule.',
+    );
+
+    const preWrap = document.createElement('div');
+    preWrap.style.whiteSpace = 'pre-wrap';
+    preWrap.textContent = 'Line alpha\n\nLine beta\nLine gamma';
+    document.body.appendChild(preWrap);
+    expect(extractTextWithPlaceholders(preWrap).text).toBe(
+      'Line alpha\n\nLine beta\nLine gamma',
+    );
+    preWrap.remove();
+  });
 });
 
 describe('shouldTranslateText & deduplication', () => {

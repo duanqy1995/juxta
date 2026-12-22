@@ -458,23 +458,66 @@ export function createFreeEngineClient(options: FreeEngineClientOptions = {}): F
   const createBatchTranslator = (engine: WebFreeEngine): BatchTranslator => {
     return async ({ items, targetLang, signal, onUpdate }) => {
       const prepared = items.map((item) => ({ id: item.id, ...prepareTextForFreeEngine(item.text) }));
-      const sendable = prepared.filter((p) => hasTranslatableText(p.text));
+      const lineTasks: Array<{
+        id: number;
+        lineIndex: number;
+        text: string;
+        codeTokens: string[];
+      }> = [];
+      const itemStates = new Map<
+        number,
+        { lines: string[]; pending: number; failed: boolean }
+      >();
+
       for (const p of prepared) {
-        if (!hasTranslatableText(p.text) && p.text.trim()) {
-          onUpdate({ id: p.id, text: p.text.trim(), done: true });
+        if (!hasTranslatableText(p.text)) {
+          if (p.text.trim()) onUpdate({ id: p.id, text: p.text.trim(), done: true });
+          continue;
+        }
+        if (!p.text.includes('\n')) {
+          itemStates.set(p.id, { lines: [p.text], pending: 1, failed: false });
+          lineTasks.push({ id: p.id, lineIndex: 0, text: p.text, codeTokens: p.codeTokens });
+          continue;
+        }
+        // Preserve `<br>` / `pre-wrap` line breaks reliably across Microsoft & Google by translating
+        // each non-empty line independently inside the same batch, then rejoining verbatim.
+        const rawLines = p.text.split('\n');
+        const outLines = rawLines.slice();
+        let pending = 0;
+        rawLines.forEach((rawLine, lineIndex) => {
+          const lineCodeTokens = Array.from(new Set(rawLine.match(CODE_TOKEN_RE) ?? []));
+          if (!hasTranslatableText(rawLine)) {
+            outLines[lineIndex] = rawLine.trim();
+            return;
+          }
+          pending += 1;
+          lineTasks.push({ id: p.id, lineIndex, text: rawLine, codeTokens: lineCodeTokens });
+        });
+        if (pending === 0) {
+          const joined = outLines.join('\n').trim();
+          if (joined) onUpdate({ id: p.id, text: joined, done: true });
+        } else {
+          itemStates.set(p.id, { lines: outLines, pending, failed: false });
         }
       }
-      if (sendable.length === 0) return;
+      if (lineTasks.length === 0) return;
 
       await translateTexts(
         engine,
-        sendable.map((p) => p.text),
+        lineTasks.map((task) => task.text),
         targetLang,
         signal,
         (index, translated) => {
-          const p = sendable[index];
-          const restored = restoreFreeEngineOutput(translated, p.codeTokens);
-          if (restored) onUpdate({ id: p.id, text: restored, done: true });
+          const task = lineTasks[index];
+          const state = itemStates.get(task.id);
+          if (!state) return;
+          const restored = restoreFreeEngineOutput(translated, task.codeTokens);
+          state.lines[task.lineIndex] = restored || task.text;
+          state.pending -= 1;
+          if (state.pending <= 0) {
+            const joined = state.lines.join('\n').trim();
+            if (joined) onUpdate({ id: task.id, text: joined, done: true });
+          }
         },
       );
     };

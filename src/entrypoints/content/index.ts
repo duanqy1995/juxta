@@ -28,8 +28,8 @@ const FLOATING_STYLES = `
   .jx-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px;
+    gap: 4px;
+    padding: 5px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.96);
     border: 1px solid rgba(15, 23, 42, 0.12);
@@ -47,7 +47,7 @@ const FLOATING_STYLES = `
     font: inherit;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     border-radius: 999px;
     transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
   }
@@ -59,18 +59,35 @@ const FLOATING_STYLES = `
     font-weight: 600;
   }
   .jx-main:hover { background: #1d4ed8; }
-  .jx-main.active { background: #0f172a; }
-  .jx-main.active:hover { background: #1e293b; }
-  .jx-mode {
+  .jx-main.running { background: #0f172a; }
+  .jx-main.running:hover { background: #1e293b; }
+  .jx-main.hidden { display: none; }
+  .jx-seg-group {
     display: none;
-    background: #f1f5f9;
-    color: #334155;
-    padding: 7px 11px;
+    align-items: center;
+    gap: 2px;
+  }
+  .jx-seg-group.visible { display: inline-flex; }
+  .jx-seg {
+    background: transparent;
+    color: #475569;
+    padding: 6px 10px;
     font-size: 12px;
     font-weight: 500;
   }
-  .jx-mode.visible { display: inline-flex; }
-  .jx-mode:hover { background: #e2e8f0; }
+  .jx-seg:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+  }
+  .jx-seg.selected {
+    background: #0f172a;
+    color: #ffffff;
+    font-weight: 600;
+  }
+  .jx-seg.selected:hover {
+    background: #1e293b;
+    color: #ffffff;
+  }
   .jx-hide-site {
     display: none;
     width: 24px;
@@ -100,12 +117,17 @@ const FLOATING_STYLES = `
 
 function createFloatingController(
   onToggleTranslate: () => void,
-  onToggleMode: () => void,
+  onSetDisplayMode: (mode: DisplayMode) => void,
   onHideOnSite: () => void,
 ) {
   let host: HTMLDivElement | null = null;
   let mainBtn: HTMLButtonElement | null = null;
-  let modeBtn: HTMLButtonElement | null = null;
+  let segGroup: HTMLDivElement | null = null;
+  let segOriginalBtn: HTMLButtonElement | null = null;
+  let segBilingualBtn: HTMLButtonElement | null = null;
+  let segReplaceBtn: HTMLButtonElement | null = null;
+  let segBilingualDot: HTMLSpanElement | null = null;
+  let segReplaceDot: HTMLSpanElement | null = null;
   let labelEl: HTMLSpanElement | null = null;
   let dotEl: HTMLSpanElement | null = null;
 
@@ -136,12 +158,36 @@ function createFloatingController(
     mainBtn.append(dotEl, labelEl);
     mainBtn.addEventListener('click', onToggleTranslate);
 
-    modeBtn = document.createElement('button');
-    modeBtn.className = 'jx-mode';
-    modeBtn.type = 'button';
-    modeBtn.title = t('pill.switchModeTitle');
-    modeBtn.textContent = t('pill.bilingual');
-    modeBtn.addEventListener('click', onToggleMode);
+    segGroup = document.createElement('div');
+    segGroup.className = 'jx-seg-group';
+    segGroup.setAttribute('role', 'group');
+
+    segOriginalBtn = document.createElement('button');
+    segOriginalBtn.className = 'jx-seg';
+    segOriginalBtn.type = 'button';
+    segOriginalBtn.textContent = t('pill.original');
+    segOriginalBtn.title = t('pill.titleActive', { shortcut: getToggleShortcutLabel() });
+    segOriginalBtn.addEventListener('click', onToggleTranslate);
+
+    segBilingualBtn = document.createElement('button');
+    segBilingualBtn.className = 'jx-seg';
+    segBilingualBtn.type = 'button';
+    segBilingualBtn.title = t('pill.switchModeTitle');
+    segBilingualDot = document.createElement('span');
+    segBilingualDot.className = 'jx-dot done';
+    segBilingualBtn.append(segBilingualDot, document.createTextNode(t('pill.bilingual')));
+    segBilingualBtn.addEventListener('click', () => onSetDisplayMode('bilingual'));
+
+    segReplaceBtn = document.createElement('button');
+    segReplaceBtn.className = 'jx-seg';
+    segReplaceBtn.type = 'button';
+    segReplaceBtn.title = t('pill.switchModeTitle');
+    segReplaceDot = document.createElement('span');
+    segReplaceDot.className = 'jx-dot done';
+    segReplaceBtn.append(segReplaceDot, document.createTextNode(t('pill.replace')));
+    segReplaceBtn.addEventListener('click', () => onSetDisplayMode('replace'));
+
+    segGroup.append(segOriginalBtn, segBilingualBtn, segReplaceBtn);
 
     const hideSiteBtn = document.createElement('button');
     hideSiteBtn.className = 'jx-hide-site';
@@ -153,7 +199,7 @@ function createFloatingController(
       onHideOnSite();
     });
 
-    pill.append(mainBtn, modeBtn, hideSiteBtn);
+    pill.append(mainBtn, segGroup, hideSiteBtn);
     mounted.shadow.appendChild(pill);
   };
 
@@ -167,27 +213,47 @@ function createFloatingController(
       }
     },
     update(state: PageTranslationState) {
-      if (!mainBtn || !modeBtn || !labelEl || !dotEl) return;
+      if (
+        !mainBtn ||
+        !segGroup ||
+        !segOriginalBtn ||
+        !segBilingualBtn ||
+        !segReplaceBtn ||
+        !segBilingualDot ||
+        !segReplaceDot ||
+        !labelEl ||
+        !dotEl
+      ) {
+        return;
+      }
 
       const shortcut = getToggleShortcutLabel();
-      mainBtn.classList.toggle('active', state.active);
-      mainBtn.title = state.active
-        ? t('pill.titleActive', { shortcut })
-        : t('pill.titleIdle', { shortcut });
-      modeBtn.classList.toggle('visible', state.active);
-      modeBtn.textContent = state.displayMode === 'bilingual' ? t('pill.bilingual') : t('pill.replace');
+      const showSegments = state.active && state.translatingBlocks === 0;
+      mainBtn.classList.toggle('hidden', showSegments);
+      segGroup.classList.toggle('visible', showSegments);
 
       if (!state.active) {
+        mainBtn.classList.remove('running');
+        mainBtn.title = t('pill.titleIdle', { shortcut });
         dotEl.className = 'jx-dot';
         labelEl.textContent = t('pill.translate');
       } else if (state.translatingBlocks > 0) {
+        mainBtn.classList.add('running');
+        mainBtn.title = t('pill.titleActive', { shortcut });
         dotEl.className = 'jx-dot running';
         const requested = state.translatedBlocks + state.translatingBlocks;
         const pct = requested > 0 ? Math.round((state.translatedBlocks / requested) * 100) : 0;
         labelEl.textContent = t('pill.translating', { pct });
       } else {
-        dotEl.className = 'jx-dot done';
-        labelEl.textContent = t('pill.original');
+        const isBilingual = state.displayMode === 'bilingual';
+        segOriginalBtn.title = t('pill.titleActive', { shortcut });
+        segOriginalBtn.setAttribute('aria-pressed', 'false');
+        segBilingualBtn.classList.toggle('selected', isBilingual);
+        segBilingualBtn.setAttribute('aria-pressed', isBilingual ? 'true' : 'false');
+        segBilingualDot.style.display = isBilingual ? 'inline-block' : 'none';
+        segReplaceBtn.classList.toggle('selected', !isBilingual);
+        segReplaceBtn.setAttribute('aria-pressed', !isBilingual ? 'true' : 'false');
+        segReplaceDot.style.display = !isBilingual ? 'inline-block' : 'none';
       }
     },
   };
@@ -245,9 +311,8 @@ export default defineContentScript({
 
     const floating = createFloatingController(
       () => translator.toggle(),
-      () => {
-        const next: DisplayMode =
-          translator.getState().displayMode === 'bilingual' ? 'replace' : 'bilingual';
+      (next: DisplayMode) => {
+        if (translator.getState().displayMode === next) return;
         translator.configure({ displayMode: next });
         sendToBackground({ type: 'PATCH_SETTINGS', patch: { displayMode: next } }).catch(() => {});
       },

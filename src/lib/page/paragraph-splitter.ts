@@ -50,6 +50,9 @@ export function splitLongText(
 ): string[] {
   const minChars = options.minChars ?? SPLIT_MIN_CHARS;
   const targetChars = options.targetChars ?? SEGMENT_TARGET_CHARS;
+  // Preserve structured multi-line blocks (`<br>` / `pre-wrap` lists, transcripts, poems);
+  // free engines already translate them line-by-line, and LLMs preserve `\n` with full context.
+  if (text.includes('\n')) return [text];
   if (text.length < minChars) return [text];
 
   const sentences = splitSentences(text);

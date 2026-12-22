@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   extractImageCaption,
+  findImageUnderPointer,
+  getImageTargetCacheKey,
+  isEligibleContentFigure,
   isEligibleContentImage,
+  isEligibleContentSvg,
+  serializeInlineSvgWithStyles,
 } from '@/lib/page/image-target';
 
 function mockImg(opts: {
@@ -100,5 +105,84 @@ describe('webpage content image eligibility & caption extraction', () => {
     });
     document.body.appendChild(goodAltImg);
     expect(extractImageCaption(goodAltImg)).toBe('Transformer encoder-decoder data flow');
+  });
+
+  it('detects inline SVG diagrams, hybrid HTML+SVG figures, sibling figcaptions, and skips text transcripts', () => {
+    document.body.innerHTML = '';
+
+    const setRect = (el: Element, width: number, height: number) => {
+      el.getBoundingClientRect = () =>
+        ({
+          left: 20,
+          top: 40,
+          right: 20 + width,
+          bottom: 40 + height,
+          width,
+          height,
+          x: 20,
+          y: 40,
+          toJSON: () => ({}),
+        }) as DOMRect;
+    };
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const fig2 = document.createElement('figure');
+    fig2.className = 'fig-host';
+    setRect(fig2, 720, 380);
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 876 464');
+    const txt = document.createElementNS(svgNS, 'text');
+    txt.textContent = 'SFT mix';
+    svg.appendChild(txt);
+    setRect(svg, 700, 370);
+    fig2.appendChild(svg);
+
+    const sibFigCap = document.createElement('figcaption');
+    sibFigCap.textContent = 'Figure 2. How alignment documents enter our SFT mix.';
+    document.body.append(fig2, sibFigCap);
+
+    expect(isEligibleContentSvg(svg)).toBe(true);
+    expect(findImageUnderPointer(txt, 100, 100)).toBe(svg);
+    expect(extractImageCaption(svg)).toBe('Figure 2. How alignment documents enter our SFT mix.');
+    expect(getImageTargetCacheKey(svg, { width: 700, height: 370 })).toMatch(/^dom:svg::700x370::/);
+
+    const serialized = serializeInlineSvgWithStyles(svg);
+    expect(serialized).not.toBeNull();
+    expect(serialized?.markup).toContain('xmlns="http://www.w3.org/2000/svg"');
+    expect(serialized?.markup).toContain('SFT mix');
+
+    // foreignObject SVGs bail out so caller uses visible capture fallback
+    const foSvg = document.createElementNS(svgNS, 'svg');
+    foSvg.setAttribute('viewBox', '0 0 400 260');
+    foSvg.appendChild(document.createElementNS(svgNS, 'foreignObject'));
+    setRect(foSvg, 400, 260);
+    expect(serializeInlineSvgWithStyles(foSvg)).toBeNull();
+
+    // Small UI icon SVG must be filtered out
+    const iconSvg = document.createElementNS(svgNS, 'svg');
+    iconSvg.appendChild(document.createElementNS(svgNS, 'path'));
+    setRect(iconSvg, 18, 18);
+    expect(isEligibleContentSvg(iconSvg)).toBe(false);
+
+    // Hybrid HTML+SVG figure (e.g. Anthropic Fig 1 / 3 / 4) is eligible
+    const hybridFig = document.createElement('figure');
+    setRect(hybridFig, 720, 340);
+    const label = document.createElement('div');
+    label.textContent = 'Pipeline Stage';
+    hybridFig.append(label, iconSvg.cloneNode(true));
+    document.body.appendChild(hybridFig);
+    expect(isEligibleContentFigure(hybridFig)).toBe(true);
+    expect(findImageUnderPointer(label, 80, 80)).toBe(hybridFig);
+
+    // Text-only transcript box (`tx-fig`) must NOT trigger image explain
+    const txFig = document.createElement('figure');
+    txFig.className = 'tx-fig';
+    setRect(txFig, 680, 420);
+    const txCard = document.createElement('div');
+    txCard.className = 'tx-card';
+    txCard.textContent = 'System: Operating rules...';
+    txFig.append(txCard, iconSvg.cloneNode(true));
+    document.body.appendChild(txFig);
+    expect(isEligibleContentFigure(txFig)).toBe(false);
   });
 });

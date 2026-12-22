@@ -358,9 +358,34 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
     return false;
   };
 
-  const walk = (node: Node, insideLink: boolean, parentIsFlexOrGrid: boolean) => {
+  const preservesNewlines = (el: Element | null): boolean => {
+    if (!el) return false;
+    const ws =
+      el.isConnected && typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+        ? window.getComputedStyle(el).whiteSpace
+        : el instanceof HTMLElement
+          ? el.style?.whiteSpace ?? ''
+          : '';
+    return ws === 'pre-wrap' || ws === 'pre-line' || ws === 'break-spaces';
+  };
+
+  const emitLineBreak = () => {
+    pendingSpace = false;
+    while (parts.length > 0 && /^[ \t]+$/.test(parts[parts.length - 1])) {
+      parts.pop();
+    }
+    parts.push('\n');
+  };
+
+  const walk = (
+    node: Node,
+    insideLink: boolean,
+    parentIsFlexOrGrid: boolean,
+    keepNewlines: boolean,
+  ) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      appendChunk(node.textContent ?? '');
+      const raw = node.textContent ?? '';
+      appendChunk(keepNewlines ? raw.replace(/\r\n?/g, '\n') : raw.replace(/\r?\n/g, ' '));
       return;
     }
 
@@ -377,8 +402,7 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
 
     const upperTag = el.tagName.toUpperCase();
     if (upperTag === 'BR') {
-      pendingSpace = false;
-      parts.push(' ');
+      emitLineBreak();
       return;
     }
 
@@ -398,6 +422,7 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
     }
 
     const separatedByBox = parentIsFlexOrGrid || isVisuallySeparatedInlineBox(el);
+    const childKeepNewlines = keepNewlines || preservesNewlines(el);
 
     if (upperTag === 'A' && !insideLink) {
       const safeHref = isSafeLinkHref(el.getAttribute('href'));
@@ -431,7 +456,7 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
         appendChunk(`{{L${linkId}}}`, true);
         const childFlexOrGrid = isFlexOrGridContainer(el);
         for (const child of Array.from(el.childNodes)) {
-          walk(child, true, childFlexOrGrid);
+          walk(child, true, childFlexOrGrid, childKeepNewlines);
         }
         pendingSpace = false;
         parts.push(`{{/L${linkId}}}`);
@@ -449,7 +474,7 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
     }
     const childFlexOrGrid = isFlexOrGridContainer(el);
     for (const child of Array.from(el.childNodes)) {
-      walk(child, insideLink, childFlexOrGrid);
+      walk(child, insideLink, childFlexOrGrid, childKeepNewlines);
     }
     if (isBlock) {
       pendingSpace = false;
@@ -460,11 +485,19 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
   };
 
   const rootIsFlexOrGrid = isFlexOrGridContainer(root);
+  const rootKeepNewlines = preservesNewlines(root);
   for (const child of Array.from(root.childNodes)) {
-    walk(child, false, rootIsFlexOrGrid);
+    walk(child, false, rootIsFlexOrGrid, rootKeepNewlines);
   }
 
-  return { text: parts.join('').replace(/\s+/g, ' ').trim(), placeholders, links };
+  const normalized = parts
+    .join('')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t\f\v]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return { text: normalized, placeholders, links };
 }
 
 function hasTranslatableBlockDescendant(el: HTMLElement): boolean {

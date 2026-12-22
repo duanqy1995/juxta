@@ -5,8 +5,11 @@ import { sendToBackground } from '@/lib/messaging';
 import {
   extractImageCaption,
   findImageUnderPointer,
+  getImageTargetCacheKey,
   tryCaptureImageDataUrl,
+  tryCaptureSvgDataUrl,
   tryFetchImageDataUrlInPage,
+  type ExplainableImageTarget,
 } from '@/lib/page/image-target';
 import {
   clampPopoverPosition,
@@ -30,7 +33,7 @@ interface ImageSnapshot {
   previewSrc: string;
   imageDataUrl?: string;
   imageUrl?: string;
-  imgEl?: HTMLImageElement;
+  targetEl?: ExplainableImageTarget;
   visibleCaptureAttempted?: boolean;
   caption: string;
   pageTitle: string;
@@ -111,7 +114,7 @@ export function createImagePopoverController(
   const streamClient = createStreamClient();
   const cache = new Map<string, CachedImageResult>();
 
-  let hoveredImg: HTMLImageElement | null = null;
+  let hoveredTarget: ExplainableImageTarget | null = null;
   let badgeHideTimer: number | null = null;
   let hoverRaf: number | null = null;
   let pendingPointer: { target: EventTarget | null; x: number; y: number } | null = null;
@@ -159,7 +162,7 @@ export function createImagePopoverController(
       window.clearTimeout(badgeHideTimer);
       badgeHideTimer = null;
     }
-    hoveredImg = null;
+    hoveredTarget = null;
     badgeBtn?.classList.remove('visible');
   };
 
@@ -171,9 +174,9 @@ export function createImagePopoverController(
     }, 280);
   };
 
-  const positionBadgeOnImage = (img: HTMLImageElement) => {
+  const positionBadgeOnImage = (target: ExplainableImageTarget) => {
     if (!badgeBtn) return;
-    const rect = img.getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
     const viewport = getViewport();
     if (
       rect.bottom < 0 ||
@@ -348,7 +351,13 @@ export function createImagePopoverController(
     copyBtn.style.visibility = resultText.trim() ? 'visible' : 'hidden';
 
     if (currentSnapshot) {
-      thumbEl.src = currentSnapshot.previewSrc;
+      if (currentSnapshot.previewSrc) {
+        thumbEl.src = currentSnapshot.previewSrc;
+        thumbEl.style.display = '';
+      } else {
+        thumbEl.removeAttribute('src');
+        thumbEl.style.display = 'none';
+      }
       thumbEl.classList.toggle('expanded', previewExpanded);
       captionEl.textContent = currentSnapshot.caption || currentSnapshot.pageTitle || '';
       captionEl.style.display = previewExpanded ? 'none' : '';
@@ -463,7 +472,7 @@ export function createImagePopoverController(
     activeAbort = abortController;
 
     const launchStream = async () => {
-      // L2: if L1 canvas was tainted and L2 in-page fetch is still resolving, await it once (carries real Referer + cookies)
+      // L1/L2 capture for non-URL targets (inline `<svg>` or hybrid HTML+SVG `<figure>`) and tainted `<img>`
       if (!snap.imageDataUrl && inPageFetchPending) {
         const fetched = await inPageFetchPending;
         if (activeAbort !== abortController || abortController.signal.aborted) return;
@@ -472,6 +481,23 @@ export function createImagePopoverController(
           snap.previewSrc = fetched;
           snap.imageUrl = undefined;
           renderCardContent();
+        }
+      }
+
+      if (!snap.imageDataUrl && !snap.imageUrl && snap.targetEl?.isConnected && !snap.visibleCaptureAttempted) {
+        snap.visibleCaptureAttempted = true;
+        const cap = await captureVisibleImageFallback(snap.targetEl);
+        if (activeAbort !== abortController || abortController.signal.aborted) return;
+        if (cap.dataUrl) {
+          snap.imageDataUrl = cap.dataUrl;
+          snap.previewSrc = cap.dataUrl;
+          renderCardContent();
+        } else if (cap.needsActiveTab && cap.error) {
+          // Allow retrying after the user clicks the toolbar icon once to grant activeTab!
+          snap.visibleCaptureAttempted = false;
+          throw new Error(cap.error);
+        } else {
+          throw new Error(cap.error || t('error.image.invalid'));
         }
       }
 
@@ -509,10 +535,10 @@ export function createImagePopoverController(
           err.code === 'IMAGE_NEEDS_VISIBLE_CAPTURE' &&
           !snap.imageDataUrl &&
           !snap.visibleCaptureAttempted &&
-          snap.imgEl?.isConnected
+          snap.targetEl?.isConnected
         ) {
           snap.visibleCaptureAttempted = true;
-          const cap = await captureVisibleImageFallback(snap.imgEl);
+          const cap = await captureVisibleImageFallback(snap.targetEl);
           if (currentSnapshot !== snap || !cardOpen) return;
           if (cap.dataUrl) {
             snap.imageDataUrl = cap.dataUrl;
@@ -546,9 +572,9 @@ export function createImagePopoverController(
   };
 
   const captureVisibleImageFallback = async (
-    img: HTMLImageElement,
+    target: ExplainableImageTarget,
   ): Promise<{ dataUrl?: string; error?: string; needsActiveTab?: boolean }> => {
-    const raw = img.getBoundingClientRect();
+    const raw = target.getBoundingClientRect();
     const left = Math.max(0, raw.left);
     const top = Math.max(0, raw.top);
     const right = Math.min(window.innerWidth, raw.right);
@@ -599,8 +625,8 @@ export function createImagePopoverController(
     cardAnchor?.classList.remove('visible');
   };
 
-  const triggerOnImage = (img: HTMLImageElement) => {
-    const rawRect = img.getBoundingClientRect();
+  const triggerOnImage = (target: ExplainableImageTarget) => {
+    const rawRect = target.getBoundingClientRect();
     const rect: SelectionRect = {
       left: rawRect.left,
       top: rawRect.top,
@@ -609,20 +635,26 @@ export function createImagePopoverController(
       width: rawRect.width,
       height: rawRect.height,
     };
-    const src = (img.currentSrc || img.src || '').trim();
-    const capturedDataUrl = tryCaptureImageDataUrl(img);
-    inPageFetchPending = capturedDataUrl || !src ? null : tryFetchImageDataUrlInPage(src);
-    const caption = extractImageCaption(img);
-    const key = src.startsWith('data:')
-      ? `data:${src.length}:${src.slice(0, 64)}`
-      : `${src}::${Math.round(rect.width)}x${Math.round(rect.height)}`;
+    const isImg = target instanceof HTMLImageElement;
+    const isSvg = target instanceof SVGSVGElement;
+    const src = isImg ? (target.currentSrc || target.src || '').trim() : '';
+    const capturedDataUrl = isImg ? tryCaptureImageDataUrl(target) : null;
+    inPageFetchPending = isImg
+      ? capturedDataUrl || !src
+        ? null
+        : tryFetchImageDataUrlInPage(src)
+      : isSvg
+        ? tryCaptureSvgDataUrl(target)
+        : null;
+    const caption = extractImageCaption(target);
+    const key = getImageTargetCacheKey(target, rect);
 
     currentSnapshot = {
       key,
       previewSrc: capturedDataUrl || src,
       imageDataUrl: capturedDataUrl || undefined,
-      imageUrl: capturedDataUrl ? undefined : src,
-      imgEl: img,
+      imageUrl: isImg && !capturedDataUrl ? src : undefined,
+      targetEl: target,
       caption,
       pageTitle: document.title || '',
       rect,
@@ -671,7 +703,7 @@ export function createImagePopoverController(
     badgeBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (hoveredImg) triggerOnImage(hoveredImg);
+      if (hoveredTarget) triggerOnImage(hoveredTarget);
     });
 
     cardAnchor = document.createElement('div');
@@ -805,16 +837,16 @@ export function createImagePopoverController(
     pendingPointer = null;
     if (!info || !settings.enableImageExplain) return;
 
-    const img = findImageUnderPointer(info.target, info.x, info.y);
-    if (img) {
+    const target = findImageUnderPointer(info.target, info.x, info.y);
+    if (target) {
       if (badgeHideTimer !== null) {
         window.clearTimeout(badgeHideTimer);
         badgeHideTimer = null;
       }
-      hoveredImg = img;
+      hoveredTarget = target;
       ensureMounted();
-      positionBadgeOnImage(img);
-    } else if (hoveredImg) {
+      positionBadgeOnImage(target);
+    } else if (hoveredTarget) {
       scheduleHideBadge();
     }
   };
@@ -840,11 +872,11 @@ export function createImagePopoverController(
   };
 
   const handleScroll = () => {
-    if (hoveredImg) hideBadge();
+    if (hoveredTarget) hideBadge();
   };
 
   const handleResize = () => {
-    if (hoveredImg) positionBadgeOnImage(hoveredImg);
+    if (hoveredTarget) positionBadgeOnImage(hoveredTarget);
     if (cardOpen) {
       applyCardMetrics();
       positionCardNow();
