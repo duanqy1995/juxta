@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Free YouTube &amp; Netflix Dual Subtitles Extension (Zero Extra Requests) — Juxta</title>
+    <meta
+      name="description"
+      content="Watch YouTube and Netflix with bilingual dual subtitles, a searchable click-to-seek transcript sidebar, AI sentence segmentation, and SRT export — free and open source."
+    />
+    <link rel="canonical" href="https://duanqy1995.github.io/juxta/youtube-dual-subtitles.html" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://duanqy1995.github.io/juxta/youtube-dual-subtitles.html" />
+    <meta property="og:title" content="Free YouTube &amp; Netflix Dual Subtitles — Juxta" />
+    <meta property="og:description" content="Passively reuses loaded subtitle tracks with zero extra network fetches. Searchable transcript sidebar, AI punctuation refinement, and SRT export." />
+    <meta property="og:image" content="https://duanqy1995.github.io/juxta/assets/og-cover.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "Free YouTube and Netflix Dual Subtitles Without Extra API Requests",
+        "url": "https://duanqy1995.github.io/juxta/youtube-dual-subtitles.html",
+        "about": ["YouTube dual subtitles", "Netflix bilingual subtitles", "SRT export Chrome extension"],
+        "author": { "@type": "Organization", "name": "Juxta" }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a class="brand" href="./">
+          <img src="./assets/icon-128.png" alt="Juxta logo" width="30" height="30" />
+          <span class="brand-name">Juxta</span>
+          <span class="brand-tag">Guide</span>
+        </a>
+        <div class="nav-actions">
+          <a class="btn-secondary" href="./">← Home / 返回首页</a>
+          <a
+            class="btn-primary"
+            href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&amp;utm_medium=guide_subtitles&amp;utm_campaign=seo_geo"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Add to Chrome
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="doc-page">
+      <div class="container">
+        <article class="doc-card">
+          <div class="doc-breadcrumb">
+            <a href="./">Juxta</a> / Guide · YouTube &amp; Netflix 双语字幕
+          </div>
+          <h1>Free YouTube &amp; Netflix Dual Subtitles (Zero Extra Requests)</h1>
+          <p class="doc-meta">Updated 2026-12-22 · Juxta v0.1.18 · English &amp; 简体中文</p>
+
+          <img class="guide-media" src="./assets/demo-subtitles.gif" alt="Juxta YouTube and Netflix dual subtitles with searchable sidebar demo" />
+          <p class="guide-caption">Real capture: passive YouTube/Netflix bilingual subtitles and click-to-seek transcript sidebar.</p>
+
+          <h2>English — Why Passive Track Reuse Matters</h2>
+          <p>
+            Many dual-subtitle extensions re-fetch YouTube captions on their own, which triggers HTTP 429 rate limits, breaks when switching videos, or locks Netflix bilingual subtitles behind a paid tier. <strong>Juxta</strong> works differently:
+          </p>
+          <ul>
+            <li><strong>Zero extra subtitle fetches:</strong> Passively reads the subtitle payload already loaded by the YouTube or Netflix player (supporting TTML and WebVTT, including Japanese furigana stripping on Netflix).</li>
+            <li><strong>Playhead-centered translation:</strong> Translates lines around your current playback position first so seeking stays snappy without burning unnecessary LLM tokens on unwatched hours.</li>
+            <li><strong>Searchable bilingual sidebar:</strong> Filter dialogue by keyword, click any line to jump straight to that timestamp, and export clean bilingual or single-language <strong>SRT</strong> files.</li>
+            <li><strong>Free engines + optional AI refinement:</strong> Works immediately with built-in Microsoft/Google free translation, or enable optional LLM sentence merging/punctuation cleanup for auto-generated YouTube captions using your own key or local Ollama.</li>
+          </ul>
+
+          <h2>简体中文 — 零额外请求、免费无锁的流媒体双语字幕</h2>
+          <p>打开带字幕的 YouTube 或 Netflix 视频即可自动叠加双语字幕：</p>
+          <ul>
+            <li><strong>只读复用播放器字幕轨：</strong>不主动额外抓取字幕接口，避免 429 限流；支持 Netflix（TTML / WebVTT，自动剥离日剧振假名）。</li>
+            <li><strong>以播放头为中心调度：</strong>优先翻译当前播放进度附近字幕，拖动秒切不卡顿，接大模型也不浪费额度。</li>
+            <li><strong>可搜索跳转侧栏 + SRT 导出：</strong>按关键词搜台词点击直达时间点，支持一键导出双语 SRT 字幕文件，免费开放 AI 自动字幕断句校正。</li>
+          </ul>
+
+          <div class="doc-cta-row">
+            <a
+              class="btn-primary btn-lg"
+              href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&amp;utm_medium=guide_subtitles&amp;utm_campaign=seo_geo"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Add Juxta to Chrome — Free
+            </a>
+            <a
+              class="btn-secondary btn-lg"
+              href="https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?utm_source=github_pages&amp;utm_medium=guide_subtitles&amp;utm_campaign=seo_geo"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Edge Add-ons
+            </a>
+            <a class="btn-secondary btn-lg" href="./ollama-translator.html">
+              Use With Local Ollama →
+            </a>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="./assets/icon-32.png" alt="" width="20" height="20" />
+          <span>Juxta · 随心译</span>
+        </div>
+        <div class="footer-links">
+          <a href="./">Home</a>
+          <a href="./vs-immersive-translate.html">Compare</a>
+          <a href="./privacy.html">Privacy</a>
+          <a href="https://github.com/duanqy1995/juxta" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

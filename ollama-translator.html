@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ollama Local Browser Translator — Private Web, PDF &amp; Subtitle Translation (Juxta)</title>
+    <meta
+      name="description"
+      content="Connect Juxta directly to local Ollama (http://localhost:11434/v1) for 100% private bilingual webpage, arXiv paper, PDF, and YouTube/Netflix subtitle translation — zero API key, zero cloud."
+    />
+    <link rel="canonical" href="https://duanqy1995.github.io/juxta/ollama-translator.html" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://duanqy1995.github.io/juxta/ollama-translator.html" />
+    <meta property="og:title" content="Private Local Translation with Ollama — Juxta" />
+    <meta property="og:description" content="Use Qwen, Llama, Gemma, or DeepSeek locally via Ollama for bilingual webpages, PDFs, and dual subtitles with zero cloud transmission." />
+    <meta property="og:image" content="https://duanqy1995.github.io/juxta/assets/og-cover.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "HowTo",
+        "name": "How to configure local Ollama for private browser translation in Juxta",
+        "step": [
+          { "@type": "HowToStep", "name": "Start Ollama locally", "text": "Run your local model with ollama serve and confirm http://localhost:11434/v1 is reachable." },
+          { "@type": "HowToStep", "name": "Add profile in Juxta Options", "text": "Open Juxta Options, select OpenAI-compatible format, set Base URL to http://localhost:11434/v1, enter your installed model name, and leave API Key blank." },
+          { "@type": "HowToStep", "name": "Test and translate", "text": "Click Test Connection, set as active, and press Alt+S on any webpage or open a local PDF." }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a class="brand" href="./">
+          <img src="./assets/icon-128.png" alt="Juxta logo" width="30" height="30" />
+          <span class="brand-name">Juxta</span>
+          <span class="brand-tag">Guide</span>
+        </a>
+        <div class="nav-actions">
+          <a class="btn-secondary" href="./">← Home / 返回首页</a>
+          <a
+            class="btn-primary"
+            href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&amp;utm_medium=guide_ollama&amp;utm_campaign=seo_geo"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Add to Chrome
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="doc-page">
+      <div class="container">
+        <article class="doc-card">
+          <div class="doc-breadcrumb">
+            <a href="./">Juxta</a> / Guide · Ollama 本地私密翻译
+          </div>
+          <h1>Private Webpage &amp; PDF Translation with Local Ollama</h1>
+          <p class="doc-meta">Updated 2026-12-22 · Juxta v0.1.18 · English &amp; 简体中文</p>
+
+          <img class="guide-media" src="./assets/demo-byok.gif" alt="Juxta engine configuration for BYOK API keys and local Ollama" />
+          <p class="guide-caption">Real capture: configure free engines, custom enterprise gateways, or local Ollama in seconds.</p>
+
+          <h2>English — 1-Minute Ollama Setup</h2>
+          <p>
+            Juxta talks directly from the extension Service Worker to your local <strong>Ollama</strong> server — no cloud relay, no API key required, and full support for bilingual webpages, arXiv HTML hooks, local PDFs, and YouTube/Netflix dual subtitles.
+          </p>
+          <pre><code>{
+  "schema": "juxta-provider-v1",
+  "profiles": [
+    {
+      "name": "Local Ollama",
+      "apiFormat": "openai",
+      "baseUrl": "http://localhost:11434/v1",
+      "model": "qwen2.5:7b",
+      "authMode": "none"
+    }
+  ]
+}</code></pre>
+          <ul>
+            <li><strong>Step 1:</strong> Start Ollama (e.g. <code>ollama run qwen2.5:7b</code> or any multilingual model you prefer). If Chrome blocks requests from the extension origin, set <code>OLLAMA_ORIGINS="chrome-extension://*"</code> when starting Ollama.</li>
+            <li><strong>Step 2:</strong> Open Juxta <strong>Options → Import Template</strong> and paste the JSON above (or fill the fields manually).</li>
+            <li><strong>Step 3:</strong> Click <strong>Test Connection → Set Active</strong>, then press <code>Alt+S</code> on any webpage or open a local <code>file://</code> PDF.</li>
+            <li><strong>Want offline figure reading too?</strong> Assign a local vision model (such as a VLM supported by Ollama) under <em>Vision Model for Figure Reading</em>.</li>
+          </ul>
+
+          <h2>简体中文 — 1 分钟直连本地 Ollama（数据不出本机）</h2>
+          <p>
+            想翻译内部文档、涉密 PDF 或纯离线看英文资料？直接将 Juxta 指向本地 Ollama（<code>http://localhost:11434/v1</code>）即可，免 API Key、零出网：
+          </p>
+          <ol>
+            <li>启动 Ollama 并拉取常用多语种模型（若遇跨域拒绝，启动时加上 <code>OLLAMA_ORIGINS="chrome-extension://*"</code>）。</li>
+            <li>打开 Juxta「<strong>设置 → 导入模板</strong>」，粘贴上方 JSON（把 <code>model</code> 改成你本机已拉取的模型名），点「测试连接」并设为当前使用。</li>
+            <li>配合本地多模态视觉模型还可离线使用论文「✦ 读图」；也可随时导入脱敏 JSON 模板与团队共享企业内网网关配置（密钥与接口域名强绑定隔离存储）。</li>
+          </ol>
+
+          <div class="doc-cta-row">
+            <a
+              class="btn-primary btn-lg"
+              href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&amp;utm_medium=guide_ollama&amp;utm_campaign=seo_geo"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Add Juxta to Chrome — Free
+            </a>
+            <a
+              class="btn-secondary btn-lg"
+              href="https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?utm_source=github_pages&amp;utm_medium=guide_ollama&amp;utm_campaign=seo_geo"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Edge Add-ons
+            </a>
+            <a class="btn-secondary btn-lg" href="./vs-immersive-translate.html">
+              Compare With Immersive Translate →
+            </a>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="./assets/icon-32.png" alt="" width="20" height="20" />
+          <span>Juxta · 随心译</span>
+        </div>
+        <div class="footer-links">
+          <a href="./">Home</a>
+          <a href="./privacy.html">Privacy</a>
+          <a href="https://github.com/duanqy1995/juxta" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>arXiv HTML Paper Translator, Section Hooks &amp; AI Figure Explain — Juxta</title>
+    <meta
+      name="description"
+      content="Read arXiv HTML papers faster with bilingual translation, auto-expanded LaTeXML SVG cards, inline section/table/theorem AI summaries, and multimodal figure translation using your own API key."
+    />
+    <link rel="canonical" href="https://duanqy1995.github.io/juxta/arxiv-paper-translator.html" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://duanqy1995.github.io/juxta/arxiv-paper-translator.html" />
+    <meta property="og:title" content="arXiv HTML Paper Translator &amp; AI Figure Reading — Juxta" />
+    <meta property="og:description" content="Summarize sections, unpack Markdown tables, explain theorems, and translate architecture diagrams directly inside arxiv.org/html." />
+    <meta property="og:image" content="https://duanqy1995.github.io/juxta/assets/og-cover.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "Reading arXiv HTML Papers with Bilingual Translation, Section Hooks & AI Figure Reading",
+        "url": "https://duanqy1995.github.io/juxta/arxiv-paper-translator.html",
+        "about": ["arXiv HTML translation", "Multimodal AI figure explanation", "Research paper reading Chrome extension"],
+        "author": { "@type": "Organization", "name": "Juxta" }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a class="brand" href="./">
+          <img src="./assets/icon-128.png" alt="Juxta logo" width="30" height="30" />
+          <span class="brand-name">Juxta</span>
+          <span class="brand-tag">Guide</span>
+        </a>
+        <div class="nav-actions">
+          <a class="btn-secondary" href="./">← Home / 返回首页</a>
+          <a
+            class="btn-primary"
+            href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&amp;utm_medium=guide_arxiv&amp;utm_campaign=seo_geo"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Add to Chrome
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="doc-page">
+      <div class="container">
+        <article class="doc-card">
+          <div class="doc-breadcrumb">
+            <a href="./">Juxta</a> / Guide · arXiv 论文精读与 AI 读图
+          </div>
+          <h1>arXiv HTML Paper Translator, Section Hooks &amp; AI Figure Explain</h1>
+          <p class="doc-meta">Updated 2026-12-22 · Juxta v0.1.18 · English &amp; 简体中文</p>
+
+          <img class="guide-media" src="./assets/demo-paper-ai.gif" alt="Juxta arXiv HTML reading hooks and multimodal AI figure explanation demo" />
+          <p class="guide-caption">Real capture: inline section/table summaries and dual-tab AI figure reading on arXiv HTML.</p>
+
+          <h2>English — Built for <code>arxiv.org/html/*</code></h2>
+          <p>
+            Generic page translators frequently scramble LaTeX equations, overflow fixed-height LaTeXML SVG callout boxes, and give you no help unpacking dense tables or architecture diagrams. <strong>Juxta</strong> handles the full research-paper reading loop inside one 2.8 MB open-source extension:
+          </p>
+          <ul>
+            <li><strong>Layout-safe bilingual math &amp; SVG cards:</strong> Preserves inline code, math formulas, citations, and long links. Starting in <code>v0.1.14</code>, Juxta automatically expands LaTeXML <code>&lt;svg class="ltx_picture"&gt;&lt;foreignObject&gt;</code> cards so bilingual text never overlaps or clips.</li>
+            <li><strong>Subtle inline Reading Hooks:</strong> Automatically mounts lightweight triggers on arXiv HTML pages to <em>skim the paper</em>, <em>summarize a section</em>, <em>unpack tables into clean Markdown</em>, and <em>explain theorems/algorithms</em>.</li>
+            <li><strong>Dual-tab AI Figure Explain:</strong> Hover any figure or architecture diagram to open a floating panel with both a structured <strong>Figure Summary</strong> and <strong>In-Figure Label Translation</strong>. A 5-tier capture pipeline handles authenticated intranet wikis, anti-hotlink CDNs, and AVIF/BMP images with minimal permissions.</li>
+            <li><strong>Tampermonkey / Userscript Bridge:</strong> Power users can define custom CSS-selector Hook rules &amp; prompts for any site, or bridge userscripts through an allowlisted, user-gesture-gated API (API keys never leave the extension background).</li>
+            <li><strong>Split Text &amp; Vision Models:</strong> Pair a fast, low-cost text model (such as DeepSeek) for full-page translation with a dedicated vision model (Gemini 2.5 Flash, GPT-4o, Claude, or Qwen-VL) for figures.</li>
+          </ul>
+
+          <h2>简体中文 — 专为 <code>arxiv.org/html</code> 论文精读打造</h2>
+          <p>打开任意 arXiv HTML 论文，按 <code>Alt+S</code>（Mac <code>⌥S</code>）即可开启不破版双语精读：</p>
+          <ul>
+            <li><strong>公式与 LaTeXML SVG 卡片不溢出：</strong>保留 LaTeX 数学公式、引用与代码；<code>v0.1.14</code> 起自动拉伸 LaTeXML <code>&lt;svg&gt;&lt;foreignObject&gt;</code> 摘要/框架卡片，彻底避免双语重叠。</li>
+            <li><strong>论文阅读 Hook 胶囊：</strong>自动在章节标题、表格、定理与算法旁挂载清淡的「论文速览」「总结本节」「解读表格」「解读定理算法」按钮，也支持任意站点自定义规则与油猴安全桥接。</li>
+            <li><strong>多模态「✦ 读图」双标签浮窗：</strong>悬停大图一键生成「图解摘要 + 图内译文」；5 层无感取图链路兼容学城/企业内网鉴权图、防盗链 CDN 与 AVIF/BMP 转码。</li>
+            <li><strong>文本/视觉模型分离配置：</strong>用高性价比纯文本模型（如 DeepSeek）翻译正文，单独指定多模态模型（Gemini / GPT-4o / Claude / Qwen-VL）负责图表解读，省钱且精准。</li>
+          </ul>
+
+          <div class="doc-cta-row">
+            <a
+              class="btn-primary btn-lg"
+              href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&amp;utm_medium=guide_arxiv&amp;utm_campaign=seo_geo"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Add Juxta to Chrome — Free
+            </a>
+            <a
+              class="btn-secondary btn-lg"
+              href="https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?utm_source=github_pages&amp;utm_medium=guide_arxiv&amp;utm_campaign=seo_geo"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Edge Add-ons
+            </a>
+            <a class="btn-secondary btn-lg" href="./local-pdf-translator.html">
+              Read Local PDF Guide →
+            </a>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="./assets/icon-32.png" alt="" width="20" height="20" />
+          <span>Juxta · 随心译</span>
+        </div>
+        <div class="footer-links">
+          <a href="./">Home</a>
+          <a href="./vs-immersive-translate.html">Compare</a>
+          <a href="./privacy.html">Privacy</a>
+          <a href="https://github.com/duanqy1995/juxta" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

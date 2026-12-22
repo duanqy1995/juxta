@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="google-site-verification" content="JlaZXd9AjNiIZIzmLsah_AqiLi1ndWNvrxvbzpHEepo" />
+    <title>Juxta — Open-Source Bilingual Web, arXiv Paper, PDF &amp; Dual Subtitle Translator</title>
+    <meta
+      name="description"
+      content="Open-source, zero-account Chrome extension for bilingual web reading, arXiv HTML paper hooks, multimodal AI figure reading, in-place local/online PDF translation, and YouTube/Netflix dual subtitles. Free built-in engines + BYOK &amp; local Ollama."
+    />
+    <meta
+      name="keywords"
+      content="Juxta, bilingual translator, Chrome extension, arXiv paper reader, AI figure explain, PDF translator, YouTube dual subtitles, Netflix bilingual subtitles, BYOK, Ollama, open source"
+    />
+    <link rel="canonical" href="https://duanqy1995.github.io/juxta/" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png" />
+    <link rel="icon" type="image/png" sizes="128x128" href="./assets/icon-128.png" />
+
+    <!-- OpenGraph & Social Cards -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://duanqy1995.github.io/juxta/" />
+    <meta property="og:title" content="Juxta — Read the Web, Papers &amp; Videos in Two Languages" />
+    <meta
+      property="og:description"
+      content="MIT open-source Chrome extension: bilingual webpages, arXiv reading hooks &amp; AI figure summaries, in-place local/online PDF translation, and YouTube/Netflix dual subtitles. Free built-in engines + BYOK/Ollama."
+    />
+    <meta property="og:image" content="https://duanqy1995.github.io/juxta/assets/og-cover.png" />
+    <meta property="og:image:width" content="1400" />
+    <meta property="og:image:height" content="560" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Juxta — Open-Source Bilingual Web, Paper &amp; Video Translator" />
+    <meta
+      name="twitter:description"
+      content="Free built-in translation + BYOK/Ollama. Bilingual webpages, arXiv hooks &amp; AI figure reading, local PDFs, and YouTube/Netflix dual subtitles. Zero account, zero telemetry."
+    />
+    <meta name="twitter:image" content="https://duanqy1995.github.io/juxta/assets/og-cover.png" />
+
+    <link rel="stylesheet" href="./style.css" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Juxta",
+        "alternateName": "Juxta · 随心译",
+        "applicationCategory": "BrowserApplication",
+        "operatingSystem": "Chrome, Edge, Brave, Chromium",
+        "softwareVersion": "0.1.18",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "url": "https://duanqy1995.github.io/juxta/",
+        "downloadUrl": [
+          "https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh",
+          "https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej"
+        ],
+        "codeRepository": "https://github.com/duanqy1995/juxta",
+        "description": "Open-source BYOK bilingual reader and translator Chrome extension for web pages, arXiv papers, AI figure reading, local/online PDFs, and YouTube/Netflix dual subtitles."
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a class="brand" href="./" aria-label="Juxta Home">
+          <img src="./assets/icon-128.png" alt="Juxta logo" width="30" height="30" />
+          <span class="brand-name">Juxta</span>
+          <span class="brand-tag" data-i18n="brand.tag">随心译</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#demos" data-i18n="nav.demos">Demos</a>
+          <a href="#features" data-i18n="nav.features">Features</a>
+          <a href="#compare" data-i18n="nav.compare">Compare</a>
+          <a href="#privacy" data-i18n="nav.privacy">Privacy</a>
+          <a href="#faq" data-i18n="nav.faq">FAQ</a>
+        </nav>
+
+        <div class="nav-actions">
+          <button
+            id="lang-toggle"
+            type="button"
+            class="btn-ghost"
+            aria-label="Switch language"
+          >
+            中文
+          </button>
+          <a
+            class="btn-secondary nav-github"
+            href="https://github.com/duanqy1995/juxta"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+          <a
+            class="btn-primary"
+            href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&utm_medium=nav_cta&utm_campaign=official_site"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="cta.installShort"
+          >
+            Add to Chrome
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="container hero-inner">
+          <div class="hero-pill">
+            <span class="pill-dot" aria-hidden="true"></span>
+            <span data-i18n="hero.badge">MIT Open Source · v0.1.18 · Zero Account &amp; Zero Telemetry</span>
+          </div>
+
+          <h1 data-i18n="hero.title">Read the Web, Papers &amp; Videos in Two Languages</h1>
+          <p class="hero-sub" data-i18n="hero.subtitle">
+            One lightweight Chrome extension for bilingual webpages, arXiv HTML paper hooks, multimodal AI figure reading, in-place local &amp; online PDF translation, and YouTube / Netflix dual subtitles — free out of the box, or bring your own API key &amp; local Ollama.
+          </p>
+
+          <div class="hero-ctas">
+            <a
+              class="btn-primary btn-lg"
+              href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&utm_medium=hero_cta&utm_campaign=official_site"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="cta.installChrome"
+            >
+              Install from Chrome Web Store — Free
+            </a>
+            <a
+              class="btn-secondary btn-lg"
+              href="https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?utm_source=github_pages&utm_medium=hero_cta&utm_campaign=official_site"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="cta.installEdge"
+            >
+              Install from Edge Add-ons
+            </a>
+            <a
+              class="btn-secondary btn-lg"
+              href="https://github.com/duanqy1995/juxta"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="cta.viewGithub"
+            >
+              View Source on GitHub
+            </a>
+            <a
+              class="btn-ghost btn-lg"
+              href="https://github.com/duanqy1995/juxta/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="cta.downloadZip"
+            >
+              Download Latest ZIP
+            </a>
+          </div>
+
+          <ul class="trust-strip" aria-label="Key highlights">
+            <li data-i18n="trust.free">Free built-in translation &amp; offline Chrome AI</li>
+            <li data-i18n="trust.langs">12 target languages (auto-detected)</li>
+            <li data-i18n="trust.byok">BYOK: OpenAI · Claude · Gemini · DeepSeek · Ollama</li>
+            <li data-i18n="trust.privacy">Local IndexedDB keys · Zero backend</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="demos" class="section demo-section">
+        <div class="container">
+          <div class="section-head">
+            <h2 data-i18n="demos.title">See Juxta in Action</h2>
+            <p data-i18n="demos.subtitle">
+              Real captures across technical articles, arXiv HTML papers, local PDFs, streaming video subtitles, and BYOK model settings.
+            </p>
+          </div>
+
+          <div class="demo-tabs" role="tablist" aria-label="Feature demonstrations">
+            <button
+              type="button"
+              class="demo-tab active"
+              role="tab"
+              aria-selected="true"
+              data-demo="paper"
+              data-i18n="demos.tab.paper"
+            >
+              arXiv Hooks &amp; AI Figure Reading
+            </button>
+            <button
+              type="button"
+              class="demo-tab"
+              role="tab"
+              aria-selected="false"
+              data-demo="webpage"
+              data-i18n="demos.tab.webpage"
+            >
+              Webpage Bilingual
+            </button>
+            <button
+              type="button"
+              class="demo-tab"
+              role="tab"
+              aria-selected="false"
+              data-demo="pdf"
+              data-i18n="demos.tab.pdf"
+            >
+              In-Place PDF Reader
+            </button>
+            <button
+              type="button"
+              class="demo-tab"
+              role="tab"
+              aria-selected="false"
+              data-demo="subtitles"
+              data-i18n="demos.tab.subtitles"
+            >
+              YouTube &amp; Netflix Subtitles
+            </button>
+            <button
+              type="button"
+              class="demo-tab"
+              role="tab"
+              aria-selected="false"
+              data-demo="byok"
+              data-i18n="demos.tab.byok"
+            >
+              Free Engine &amp; BYOK
+            </button>
+          </div>
+
+          <div class="demo-stage">
+            <div class="browser-chrome">
+              <div class="chrome-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <div id="demo-url" class="chrome-url">arxiv.org/html — Reading Hooks &amp; Multimodal Figure Explain</div>
+            </div>
+            <div class="demo-media-wrap">
+              <img
+                id="demo-img"
+                src="./assets/demo-paper-ai.gif"
+                alt="Juxta arXiv reading hooks and AI figure reading demo"
+                loading="eager"
+              />
+            </div>
+            <div class="demo-caption-bar">
+              <p id="demo-caption" data-i18n="demos.cap.paper">
+                Subtle inline buttons on arXiv HTML papers summarize sections, unpack Markdown tables, and explain architecture diagrams with your vision model.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="section">
+        <div class="container">
+          <div class="section-head">
+            <h2 data-i18n="features.title">Built for Deep Reading, Not Just Page Translation</h2>
+            <p data-i18n="features.subtitle">
+              Six tightly integrated workflows designed for researchers, engineers, and bilingual readers.
+            </p>
+          </div>
+
+          <div class="feature-grid">
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">Aa</div>
+              <h3 data-i18n="feat.web.title">Layout-Safe Bilingual Web Reading</h3>
+              <p data-i18n="feat.web.desc">
+                Streams translations cleanly beneath each paragraph or switches to translation-only mode. Preserves code blocks, inline code, LaTeX math, links, X Articles, CSS Grid dashboards, and LaTeXML SVG cards without overflow or overlap.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">✦</div>
+              <h3 data-i18n="feat.hooks.title">arXiv Reading Hooks &amp; Userscript Bridge</h3>
+              <p data-i18n="feat.hooks.desc">
+                Auto-mounts subtle inline triggers on arXiv HTML papers to summarize sections, unpack tables into Markdown, skim papers, and explain theorems. Customize rules for any site or bridge Tampermonkey scripts with domain allowlists.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">⊞</div>
+              <h3 data-i18n="feat.figure.title">Multimodal AI Figure Explain</h3>
+              <p data-i18n="feat.figure.desc">
+                Hover large figures or diagrams to generate structured summaries and translate in-figure labels with your vision LLM. A 5-tier capture pipeline works seamlessly on authenticated wikis, anti-hotlink CDNs, and AVIF/BMP formats.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">PDF</div>
+              <h3 data-i18n="feat.pdf.title">In-Place Bilingual PDF Viewer</h3>
+              <p data-i18n="feat.pdf.desc">
+                Open local <code>file://</code> PDFs or online papers directly in a side-by-side reader that keeps equations and figures intact. Supports one-click figure reading, manual region crop, clean reading view, and Markdown export.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">CC</div>
+              <h3 data-i18n="feat.sub.title">YouTube &amp; Netflix Dual Subtitles</h3>
+              <p data-i18n="feat.sub.desc">
+                Passively reuses subtitle tracks already loaded by the player with zero extra network fetches. Includes a searchable jump-to-timestamp transcript sidebar, LLM sentence segmentation for auto-captions, and SRT export.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">Key</div>
+              <h3 data-i18n="feat.byok.title">Free Out of the Box + Unlimited BYOK</h3>
+              <p data-i18n="feat.byok.desc">
+                Start immediately with built-in Microsoft/Google free translation or 100% offline Chrome AI. Plug in OpenAI, Claude, Gemini, DeepSeek, OpenRouter, custom enterprise gateways, or local Ollama anytime — zero markup, zero paywalls.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="compare" class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <h2 data-i18n="compare.title">Why Juxta?</h2>
+            <p data-i18n="compare.subtitle">
+              Full power without monthly subscriptions, accounts, or closed-source black boxes.
+            </p>
+          </div>
+
+          <div class="table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th data-i18n="cmp.col.cap">Capability</th>
+                  <th class="col-highlight">Juxta (MIT)</th>
+                  <th data-i18n="cmp.col.paid">Paid Subscription Translators</th>
+                  <th data-i18n="cmp.col.chrome">Built-in Browser Translate</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-i18n="cmp.row.account">No account / no subscription paywall</td>
+                  <td class="col-highlight yes" data-i18n="cmp.val.yesFree">Yes · 100% free</td>
+                  <td class="no" data-i18n="cmp.val.paywall">Account + monthly tier</td>
+                  <td class="yes" data-i18n="cmp.val.yes">Yes</td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp.row.bilingual">Side-by-side bilingual + code &amp; math preservation</td>
+                  <td class="col-highlight yes" data-i18n="cmp.val.yes">Yes</td>
+                  <td class="yes" data-i18n="cmp.val.yes">Yes</td>
+                  <td class="no" data-i18n="cmp.val.replaceOnly">Replaces original text</td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp.row.arxiv">arXiv section/table AI hooks &amp; multimodal figure explain</td>
+                  <td class="col-highlight yes" data-i18n="cmp.val.yesNative">Yes · built-in</td>
+                  <td class="no" data-i18n="cmp.val.rare">Rare / paid add-on</td>
+                  <td class="no" data-i18n="cmp.val.no">No</td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp.row.pdf">Local file:// &amp; online in-place PDF reader + Markdown export</td>
+                  <td class="col-highlight yes" data-i18n="cmp.val.yesFree">Yes · 100% free</td>
+                  <td class="no" data-i18n="cmp.val.proOnly">Pro plan / cloud upload</td>
+                  <td class="no" data-i18n="cmp.val.no">No</td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp.row.byok">BYOK (OpenAI / Claude / Gemini / DeepSeek / local Ollama)</td>
+                  <td class="col-highlight yes" data-i18n="cmp.val.yesDirect">Yes · direct client call</td>
+                  <td class="no" data-i18n="cmp.val.limited">Limited or paid unlock</td>
+                  <td class="no" data-i18n="cmp.val.no">No</td>
+                </tr>
+                <tr>
+                  <td data-i18n="cmp.row.privacy">Open source, zero telemetry, keys bound to endpoint origin</td>
+                  <td class="col-highlight yes" data-i18n="cmp.val.yesAudit">Yes · auditable code</td>
+                  <td class="no" data-i18n="cmp.val.closed">Closed-source cloud</td>
+                  <td class="no" data-i18n="cmp.val.closed">Closed-source</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="privacy" class="section">
+        <div class="container">
+          <div class="privacy-box">
+            <div>
+              <h2 data-i18n="privacy.title">Privacy by Architecture</h2>
+              <p data-i18n="privacy.desc">
+                Juxta runs with zero developer backend, zero analytics SDKs, and zero remote code loading. Your API keys live strictly in an isolated extension IndexedDB bound to each endpoint's origin — never readable by webpages and never proxied through our servers.
+              </p>
+              <div class="privacy-links">
+                <a class="btn-secondary" href="./privacy.html" data-i18n="privacy.readPolicy">
+                  Read Full Privacy Policy
+                </a>
+                <a
+                  class="btn-ghost"
+                  href="https://github.com/duanqy1995/juxta/blob/main/SECURITY.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="privacy.security"
+                >
+                  Security Policy
+                </a>
+              </div>
+            </div>
+            <ul class="privacy-facts">
+              <li data-i18n="privacy.f1"><strong>Minimal Permissions:</strong> only <code>storage</code>, <code>activeTab</code>, and <code>offscreen</code>.</li>
+              <li data-i18n="privacy.f2"><strong>Direct Requests:</strong> text goes straight from your browser to the provider you choose.</li>
+              <li data-i18n="privacy.f3"><strong>Offline Capable:</strong> works with Chrome's on-device Translator API or local Ollama.</li>
+              <li data-i18n="privacy.f4"><strong>Instant Cleanup:</strong> clear caches or remove keys anytime in Options.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" class="section section-alt">
+        <div class="container faq-container">
+          <div class="section-head">
+            <h2 data-i18n="faq.title">Frequently Asked Questions</h2>
+          </div>
+
+          <div class="faq-list">
+            <details class="faq-item" open>
+              <summary data-i18n="faq.q1">Do I need an API key or account to start using Juxta?</summary>
+              <p data-i18n="faq.a1">
+                No. Juxta works immediately after install using free built-in machine translation (Microsoft / Google) or Chrome's offline on-device translator — zero registration required. You only add an API key or local Ollama endpoint if you want LLM-grade translation, arXiv hooks, or AI figure reading.
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="faq.q2">How do I translate local PDF files on my computer?</summary>
+              <p data-i18n="faq.a2">
+                Open <code>chrome://extensions</code> → Juxta Details → turn on "Allow access to file URLs", or drag any local PDF directly into Juxta's built-in PDF viewer. Files are parsed locally in your browser without uploading the PDF document.
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="faq.q3">Which models work best for AI figure reading?</summary>
+              <p data-i18n="faq.a3">
+                You can configure a fast text model (e.g. DeepSeek) for full-page translation and separately assign a multimodal vision model (such as Gemini 2.5 Flash, GPT-4o, Claude, or Qwen-VL) for figure summaries and in-figure label translation in Options.
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="faq.q4">Which browsers are supported?</summary>
+              <p data-i18n="faq.a4">
+                Google Chrome and Chromium-based desktop browsers (Microsoft Edge, Brave, Arc, Vivaldi) on macOS, Windows, Linux, and ChromeOS.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section id="guides" class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <h2 data-i18n="guides.title">Deep-Dive Guides</h2>
+            <p data-i18n="guides.subtitle">
+              Practical workflows, honest comparisons, and copy-paste setup guides for every reading scenario.
+            </p>
+          </div>
+
+          <div class="guide-grid">
+            <a class="guide-card" href="./vs-immersive-translate.html">
+              <span class="guide-kicker" data-i18n="guides.cmp.kicker">Comparison</span>
+              <h3 data-i18n="guides.cmp.title">Juxta vs. Immersive Translate</h3>
+              <p data-i18n="guides.cmp.desc">
+                Bundle size, BYOK paywalls, local PDFs, arXiv hooks, privacy architecture, and where each tool wins.
+              </p>
+            </a>
+            <a class="guide-card" href="./arxiv-paper-translator.html">
+              <span class="guide-kicker" data-i18n="guides.arxiv.kicker">Research</span>
+              <h3 data-i18n="guides.arxiv.title">arXiv HTML Hooks &amp; AI Figure Reading</h3>
+              <p data-i18n="guides.arxiv.desc">
+                Summarize sections, unpack Markdown tables, fix LaTeXML SVG cards, and explain diagrams with vision LLMs.
+              </p>
+            </a>
+            <a class="guide-card" href="./local-pdf-translator.html">
+              <span class="guide-kicker" data-i18n="guides.pdf.kicker">PDF</span>
+              <h3 data-i18n="guides.pdf.title">Local (file://) Bilingual PDF Reader</h3>
+              <p data-i18n="guides.pdf.desc">
+                Translate downloaded papers side-by-side without uploading files, plus crop-to-explain and Markdown export.
+              </p>
+            </a>
+            <a class="guide-card" href="./youtube-dual-subtitles.html">
+              <span class="guide-kicker" data-i18n="guides.sub.kicker">Video</span>
+              <h3 data-i18n="guides.sub.title">YouTube &amp; Netflix Dual Subtitles</h3>
+              <p data-i18n="guides.sub.desc">
+                Zero extra subtitle fetches, searchable click-to-seek sidebar, AI punctuation cleanup, and SRT export.
+              </p>
+            </a>
+            <a class="guide-card" href="./ollama-translator.html">
+              <span class="guide-kicker" data-i18n="guides.ollama.kicker">Privacy</span>
+              <h3 data-i18n="guides.ollama.title">Local Ollama Translation Setup</h3>
+              <p data-i18n="guides.ollama.desc">
+                Copy-paste JSON template to translate webpages, PDFs, and subtitles offline with zero API key or cloud relay.
+              </p>
+            </a>
+            <a class="guide-card" href="./privacy.html">
+              <span class="guide-kicker" data-i18n="guides.priv.kicker">Security</span>
+              <h3 data-i18n="guides.priv.title">Privacy Policy &amp; Key Isolation</h3>
+              <p data-i18n="guides.priv.desc">
+                Zero backend, minimal permissions, origin-bound IndexedDB API keys, and full Chrome Web Store disclosures.
+              </p>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta-banner">
+        <div class="container cta-banner-inner">
+          <h2 data-i18n="final.title">Ready to Read Without Language Barriers?</h2>
+          <p data-i18n="final.subtitle">
+            Install Juxta in one click from the Chrome Web Store or Microsoft Edge Add-ons, or inspect and build the MIT-licensed source on GitHub.
+          </p>
+          <div class="hero-ctas">
+            <a
+              class="btn-primary btn-lg"
+              href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&utm_medium=footer_cta&utm_campaign=official_site"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="cta.installChrome"
+            >
+              Install from Chrome Web Store — Free
+            </a>
+            <a
+              class="btn-secondary btn-lg"
+              href="https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?utm_source=github_pages&utm_medium=footer_cta&utm_campaign=official_site"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="cta.installEdge"
+            >
+              Install from Edge Add-ons
+            </a>
+            <a
+              class="btn-secondary btn-lg"
+              href="https://github.com/duanqy1995/juxta/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="cta.feedback"
+            >
+              Request a Feature / Report Issue
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="./assets/icon-32.png" alt="" width="20" height="20" />
+          <span>Juxta · 随心译</span>
+          <span class="footer-sep">·</span>
+          <span data-i18n="footer.mit">MIT Licensed Open Source</span>
+        </div>
+        <div class="footer-links">
+          <a
+            href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&utm_medium=footer_link&utm_campaign=official_site"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Chrome Web Store
+          </a>
+          <a
+            href="https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?utm_source=github_pages&utm_medium=footer_link&utm_campaign=official_site"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Edge Add-ons
+          </a>
+          <a href="https://github.com/duanqy1995/juxta" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+          <a
+            href="https://github.com/duanqy1995/juxta/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Releases
+          </a>
+          <a href="./privacy.html" data-i18n="footer.privacy">Privacy Policy</a>
+          <a
+            href="https://github.com/duanqy1995/juxta/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Issues
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Juxta vs Immersive Translate — Open-Source Bilingual Extension Comparison</title>
+    <meta
+      name="description"
+      content="Honest comparison of Juxta (MIT open-source, 2.8 MB, zero account, BYOK/Ollama, local PDF &amp; arXiv hooks) vs Immersive Translate and built-in browser translation."
+    />
+    <link rel="canonical" href="https://duanqy1995.github.io/juxta/vs-immersive-translate.html" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://duanqy1995.github.io/juxta/vs-immersive-translate.html" />
+    <meta property="og:title" content="Juxta vs Immersive Translate — Open-Source Alternative" />
+    <meta property="og:description" content="Compare bundle size, BYOK paywalls, local PDF support, arXiv AI figure reading, YouTube/Netflix dual subtitles, and privacy architecture." />
+    <meta property="og:image" content="https://duanqy1995.github.io/juxta/assets/og-cover.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is Juxta a free open-source alternative to Immersive Translate?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Juxta is MIT-licensed with no account requirement, no subscription tier, and no telemetry. It ships with free Microsoft/Google machine translation and Chrome's on-device offline translator, and lets you connect your own API keys (OpenAI, Claude, Gemini, DeepSeek, OpenRouter) or local Ollama with zero paywall."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Juxta require a Pro plan for local PDF or AI features?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. In-place side-by-side local file:// PDF translation, YouTube/Netflix dual subtitles, arXiv HTML reading hooks, and multimodal AI figure reading are all included for free with your own model endpoint or built-in engines."
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a class="brand" href="./">
+          <img src="./assets/icon-128.png" alt="Juxta logo" width="30" height="30" />
+          <span class="brand-name">Juxta</span>
+          <span class="brand-tag">Guide</span>
+        </a>
+        <div class="nav-actions">
+          <a class="btn-secondary" href="./">← Home / 返回首页</a>
+          <a
+            class="btn-primary"
+            href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&amp;utm_medium=guide_compare&amp;utm_campaign=seo_geo"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Add to Chrome
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="doc-page">
+      <div class="container">
+        <article class="doc-card">
+          <div class="doc-breadcrumb">
+            <a href="./">Juxta</a> / Comparison · 开源替代对比
+          </div>
+          <h1>Juxta vs. Immersive Translate: Honest Open-Source Comparison</h1>
+          <p class="doc-meta">Updated 2026-12-22 · Juxta v0.1.18 (MIT License) · English &amp; 简体中文</p>
+
+          <div class="doc-callout">
+            <p>
+              <strong>TL;DR:</strong> If you want a polished commercial service with bundled cloud quotas, e-book/manga tooling, and mobile apps across Safari/iOS, Immersive Translate is mature and convenient. If you prefer a <strong>lightweight (2.8 MB), MIT open-source, zero-account</strong> Chrome/Edge extension built around <strong>technical docs, arXiv HTML papers, AI figure reading, local <code>file://</code> PDFs, and BYOK/Ollama</strong> without subscription locks, <strong>Juxta</strong> is built specifically for that workflow.
+            </p>
+          </div>
+
+          <h2>Side-by-Side Comparison (English)</h2>
+          <div class="table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Dimension</th>
+                  <th class="col-highlight">Juxta · 随心译 (v0.1.18)</th>
+                  <th>Immersive Translate (typical free/BYOK setup)</th>
+                  <th>Browser Built-in Translate</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>License &amp; code visibility</td>
+                  <td class="col-highlight yes">MIT Open Source (auditable)</td>
+                  <td class="no">Closed-source</td>
+                  <td>Closed-source / browser-bundled</td>
+                </tr>
+                <tr>
+                  <td>Account / subscription gate</td>
+                  <td class="col-highlight yes">Zero account · zero paywall</td>
+                  <td>Account prompts &amp; Pro tier for advanced features</td>
+                  <td class="yes">No account</td>
+                </tr>
+                <tr>
+                  <td>Extension build size</td>
+                  <td class="col-highlight yes">~2.8 MB (~850 KB zipped)</td>
+                  <td>Larger multi-feature bundle</td>
+                  <td class="yes">Built-in</td>
+                </tr>
+                <tr>
+                  <td>Webpage bilingual preservation</td>
+                  <td class="col-highlight yes">Bilingual / target-only, preserves code, LaTeX, CSS Grid &amp; LaTeXML SVGs</td>
+                  <td class="yes">Strong general web coverage</td>
+                  <td class="no">Replaces original text</td>
+                </tr>
+                <tr>
+                  <td>arXiv HTML hooks &amp; AI figure explain</td>
+                  <td class="col-highlight yes">Built-in section/table/theorem hooks + 5-tier vision figure reading</td>
+                  <td class="no">Not focused on paper hooks / intranet SSO figure explain</td>
+                  <td class="no">No</td>
+                </tr>
+                <tr>
+                  <td>Local <code>file://</code> PDF translation</td>
+                  <td class="col-highlight yes">In-place side-by-side, local parsing, crop-to-explain, Markdown export</td>
+                  <td>Pro/cloud tiers for advanced PDF features</td>
+                  <td class="no">No</td>
+                </tr>
+                <tr>
+                  <td>YouTube &amp; Netflix dual subtitles</td>
+                  <td class="col-highlight yes">Passive reuse of player tracks (0 extra fetches) + SRT export</td>
+                  <td>Supported (advanced AI/streaming often gated)</td>
+                  <td class="no">No</td>
+                </tr>
+                <tr>
+                  <td>BYOK &amp; Local Ollama</td>
+                  <td class="col-highlight yes">OpenAI, Claude, Gemini, DeepSeek, OpenRouter, custom gateways, Ollama</td>
+                  <td class="yes">Supports custom API keys (some features still Pro-gated)</td>
+                  <td class="no">No</td>
+                </tr>
+                <tr>
+                  <td>Privacy &amp; key storage</td>
+                  <td class="col-highlight yes">No backend, no telemetry, IndexedDB keys bound to endpoint origin</td>
+                  <td>Cloud account sync ecosystem</td>
+                  <td>Vendor-managed</td>
+                </tr>
+                <tr>
+                  <td>Where competitors still win</td>
+                  <td class="col-highlight">Desktop Chromium focus (Chrome &amp; Edge live; Brave/Arc compatible)</td>
+                  <td class="yes">Bundled paid AI quotas, iOS/Safari/Android apps, manga/EPUB suite</td>
+                  <td class="yes">Zero install on every device</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2>When to Choose Juxta</h2>
+          <ul>
+            <li>You already pay for DeepSeek, OpenAI, Gemini, Claude, OpenRouter, or run local <strong>Ollama</strong> and do not want a second monthly subscription just to unlock PDF or selection AI.</li>
+            <li>You read technical blogs, GitHub docs, X Articles, modern CSS Grid dashboards, or <strong>arXiv HTML papers</strong> where breaking inline code, math, or SVG cards ruins comprehension.</li>
+            <li>You want auditable MIT code with zero telemetry and strict API key isolation in extension-origin IndexedDB.</li>
+          </ul>
+
+          <h2>简体中文 — 客观对比总结</h2>
+          <p>
+            如果你需要移动端（iOS/Safari）、漫画/电子书全家桶或不想自己配 API Key 而直接买官方会员额度，沉浸式翻译等商业产品生态更成熟；如果你主要在桌面端看<strong>英文技术文档、arXiv HTML 论文、本地 PDF、YouTube/Netflix 双语字幕</strong>，并且希望：
+          </p>
+          <ul>
+            <li><strong>完全开源（MIT）、零账号、零订阅锁、零遥测</strong>，安装包不到 1 MB（解压约 2.8 MB）；</li>
+            <li><strong>自带免费机翻 + Chrome 端侧离线翻译</strong>，随时直连 DeepSeek / Gemini / Claude / OpenAI / 企业网关 / 本地 Ollama；</li>
+            <li><strong>不破版 + 论文精读闭环</strong>：保留代码、公式与 LaTeXML SVG 卡片，内置 arXiv 章节总结/表格解读 Hook、5 层取图多模态读图（兼容内网鉴权图与防盗链图）以及本机 <code>file://</code> 原位双语 PDF。</li>
+          </ul>
+          <p>那 <strong>Juxta · 随心译</strong> 会是更轻量、更可控的开源替代方案。</p>
+
+          <div class="doc-cta-row">
+            <a
+              class="btn-primary btn-lg"
+              href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&amp;utm_medium=guide_compare&amp;utm_campaign=seo_geo"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Install Juxta Free on Chrome
+            </a>
+            <a
+              class="btn-secondary btn-lg"
+              href="https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?utm_source=github_pages&amp;utm_medium=guide_compare&amp;utm_campaign=seo_geo"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Install on Edge Add-ons
+            </a>
+            <a class="btn-secondary btn-lg" href="https://github.com/duanqy1995/juxta" target="_blank" rel="noopener noreferrer">
+              Inspect Source on GitHub
+            </a>
+          </div>
+          <p style="font-size: 13px; margin-top: 18px">
+            More guides: <a href="./arxiv-paper-translator.html" style="text-decoration: underline">arXiv Paper Hooks &amp; AI Figure Reading</a> ·
+            <a href="./local-pdf-translator.html" style="text-decoration: underline">Local PDF Translator</a> ·
+            <a href="./youtube-dual-subtitles.html" style="text-decoration: underline">YouTube &amp; Netflix Dual Subtitles</a> ·
+            <a href="./ollama-translator.html" style="text-decoration: underline">Ollama Local Translator</a>
+          </p>
+        </article>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="./assets/icon-32.png" alt="" width="20" height="20" />
+          <span>Juxta · 随心译</span>
+        </div>
+        <div class="footer-links">
+          <a href="./">Home</a>
+          <a href="./privacy.html">Privacy</a>
+          <a href="https://github.com/duanqy1995/juxta" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

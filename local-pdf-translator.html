@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Translate Local (file://) &amp; Online PDFs Side-by-Side Without Uploading — Juxta</title>
+    <meta
+      name="description"
+      content="Open-source in-place bilingual PDF viewer for Chrome &amp; Edge. Translate local file:// PDFs and academic papers side-by-side keeping equations and figures intact, with crop-to-explain AI and Markdown export."
+    />
+    <link rel="canonical" href="https://duanqy1995.github.io/juxta/local-pdf-translator.html" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://duanqy1995.github.io/juxta/local-pdf-translator.html" />
+    <meta property="og:title" content="Local &amp; Online Bilingual PDF Translator — Juxta" />
+    <meta property="og:description" content="Parse local PDFs in memory with zero file uploads. Side-by-side layout preservation, Figure explain, manual region crop, and Markdown export." />
+    <meta property="og:image" content="https://duanqy1995.github.io/juxta/assets/og-cover.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon-32.png" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "HowTo",
+        "name": "How to translate a local file:// PDF side-by-side with Juxta",
+        "step": [
+          { "@type": "HowToStep", "name": "Enable local file access", "text": "Open chrome://extensions, click Juxta Details, and enable Allow access to file URLs." },
+          { "@type": "HowToStep", "name": "Open your PDF", "text": "Open any local PDF in Chrome or drag it directly into Juxta's built-in PDF viewer." },
+          { "@type": "HowToStep", "name": "Switch reading modes or explain figures", "text": "Choose side-by-side bilingual, target-only, or clean single-column view, click Figure buttons or drag-crop any chart for AI explanation, and export bilingual Markdown." }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a class="brand" href="./">
+          <img src="./assets/icon-128.png" alt="Juxta logo" width="30" height="30" />
+          <span class="brand-name">Juxta</span>
+          <span class="brand-tag">Guide</span>
+        </a>
+        <div class="nav-actions">
+          <a class="btn-secondary" href="./">← Home / 返回首页</a>
+          <a
+            class="btn-primary"
+            href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&amp;utm_medium=guide_pdf&amp;utm_campaign=seo_geo"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Add to Chrome
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="doc-page">
+      <div class="container">
+        <article class="doc-card">
+          <div class="doc-breadcrumb">
+            <a href="./">Juxta</a> / Guide · 本地与在线双语 PDF
+          </div>
+          <h1>Translate Local (<code>file://</code>) &amp; Online PDFs Side-by-Side</h1>
+          <p class="doc-meta">Updated 2026-12-22 · Juxta v0.1.18 · English &amp; 简体中文</p>
+
+          <img class="guide-media" src="./assets/demo-pdf.gif" alt="Juxta in-place side-by-side bilingual PDF viewer demo" />
+          <p class="guide-caption">Real capture: local &amp; online PDFs rendered side-by-side with equations and figures preserved.</p>
+
+          <h2>English — No Cloud PDF Upload, No Paywall</h2>
+          <p>
+            Confidential specs, draft manuscripts, and downloaded research papers shouldn't need to be uploaded to a third-party cloud server just to read them side-by-side. <strong>Juxta</strong> parses PDFs locally in your browser memory via PDF.js and only sends extracted text snippets (or cropped figure images when you click explain) directly to the translation engine or model endpoint you selected.
+          </p>
+          <ol>
+            <li>Open <code>chrome://extensions</code> → <strong>Juxta Details</strong> → toggle on <strong>Allow access to file URLs</strong>.</li>
+            <li>Open any local PDF in Chrome and click <strong>JX → PDF</strong> (or drag the PDF straight into the viewer).</li>
+            <li>Read in <strong>side-by-side bilingual</strong>, <strong>translation-only</strong>, or <strong>clean single-column reading mode</strong> — cross-page sentences join smoothly.</li>
+            <li>Click quick <strong>Figure</strong> buttons or use <strong>crop-to-explain</strong> to summarize charts and translate labels with your vision LLM, then export the whole document to <strong>bilingual Markdown</strong> or print to PDF.</li>
+          </ol>
+
+          <h2>简体中文 — 本机 PDF 不上传原文件，原位双页对照</h2>
+          <ol>
+            <li>打开 <code>chrome://extensions</code> → <strong>Juxta 详情</strong> → 开启「<strong>允许访问文件网址</strong>」。</li>
+            <li>直接用浏览器打开本地 <code>file://</code> PDF 后点 <strong>JX</strong> 一键切入双语阅读器（也可直接把文件拖进阅读器页面）。</li>
+            <li>支持<strong>原位双页 / 仅译文 / 单栏精读</strong>切换，完整保留高清图表与公式，自动衔接跨页断句。</li>
+            <li>工具栏内置<strong>Figure 快捷读图</strong>与<strong>手动框选读图</strong>，读完一键导出双语 Markdown。</li>
+          </ol>
+
+          <div class="doc-callout">
+            <p>
+              <strong>Privacy note / 隐私说明：</strong> Original PDF files are never uploaded anywhere. For 100% offline reading with zero text leaving your computer, select <strong>local Ollama</strong> or Chrome's built-in on-device translator.
+            </p>
+          </div>
+
+          <div class="doc-cta-row">
+            <a
+              class="btn-primary btn-lg"
+              href="https://chromewebstore.google.com/detail/anolamdhnhmfkkhoioapcgkliphnbdkh?utm_source=github_pages&amp;utm_medium=guide_pdf&amp;utm_campaign=seo_geo"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Add Juxta to Chrome — Free
+            </a>
+            <a
+              class="btn-secondary btn-lg"
+              href="https://microsoftedge.microsoft.com/addons/detail/cnhimbpnkbfhbghedbefdbpgohlmcaej?utm_source=github_pages&amp;utm_medium=guide_pdf&amp;utm_campaign=seo_geo"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Edge Add-ons
+            </a>
+            <a class="btn-secondary btn-lg" href="./arxiv-paper-translator.html">
+              Read arXiv HTML Guide →
+            </a>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="./assets/icon-32.png" alt="" width="20" height="20" />
+          <span>Juxta · 随心译</span>
+        </div>
+        <div class="footer-links">
+          <a href="./">Home</a>
+          <a href="./vs-immersive-translate.html">Compare</a>
+          <a href="./privacy.html">Privacy</a>
+          <a href="https://github.com/duanqy1995/juxta" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
