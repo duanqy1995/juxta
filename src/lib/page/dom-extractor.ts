@@ -183,6 +183,17 @@ function hasHiddenOrControlSemantics(el: Element): boolean {
 }
 
 /**
+ * Detect same-page anchor nodes inside `<figure>` diagrams (e.g. clickable training-stage boxes
+ * linking to `#pretraining` or `#supervised-finetuning-sft`). These are diagram content labels,
+ * not app/toolbar pill buttons or navigation link clusters.
+ */
+function isFigureAnchorNode(el: HTMLElement): boolean {
+  if (el.tagName.toUpperCase() !== 'A') return false;
+  const href = el.getAttribute('href')?.trim() ?? '';
+  return href.startsWith('#') && Boolean(el.closest('figure'));
+}
+
+/**
  * Detect custom UI controls built with `<div>` or button-styled `<a>` (e.g. React/Arco/Antd
  * fixed-height pill buttons like `Export`, `Create new API key`, `API Key Usage` and custom
  * dropdown triggers like `Time | Last 30 days ⌄`, `Project | All ⌄`) that omit native `<button>`/`<select>`.
@@ -192,6 +203,7 @@ function hasHiddenOrControlSemantics(el: Element): boolean {
 function isCustomInteractiveControl(el: HTMLElement): boolean {
   const tag = el.tagName.toUpperCase();
   if (tag !== 'DIV' && tag !== 'A') return false;
+  if (isFigureAnchorNode(el)) return false;
   const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
   if (!text || text.length > 60) return false;
   if (el.querySelector(RICH_PROSE_DESCENDANT_SELECTOR)) return false;
@@ -484,10 +496,11 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
     }
   };
 
+  const rootIsLink = root.tagName.toUpperCase() === 'A';
   const rootIsFlexOrGrid = isFlexOrGridContainer(root);
   const rootKeepNewlines = preservesNewlines(root);
   for (const child of Array.from(root.childNodes)) {
-    walk(child, false, rootIsFlexOrGrid, rootKeepNewlines);
+    walk(child, rootIsLink, rootIsFlexOrGrid, rootKeepNewlines);
   }
 
   const normalized = parts
@@ -773,8 +786,15 @@ function tryExtractStandaloneInlineLeaf(
 
   if (tag === 'A') {
     if (el.closest('a') !== el) return null;
-    if (isInShortLinkCluster(el)) return null;
+    const isFigureNode = isFigureAnchorNode(el);
+    if (!isFigureNode && isInShortLinkCluster(el)) return null;
     const { text, placeholders, links } = extractTextWithPlaceholders(el);
+    if (isFigureNode) {
+      if (stripInlinePlaceholders(text).trim().length >= 4 && shouldTranslateText(text, targetLang)) {
+        return { element: el, text, placeholders, links };
+      }
+      return null;
+    }
     if (isMeaningfulStandaloneInlineText(text, targetLang, 8)) {
       return { element: el, text, placeholders, links };
     }

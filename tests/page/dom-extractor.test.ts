@@ -422,4 +422,48 @@ describe('findTranslatableBlockAtPoint', () => {
       root.remove();
     }
   });
+
+  it('extracts clickable same-page anchor stage boxes inside <figure> diagrams without nesting links', () => {
+    const root = document.createElement('article');
+    root.innerHTML = `
+      <figure class="fig-host">
+        <div class="fc-card dt-st" style="display:grid;">
+          <div id="h1" class="dt-lab">Training stages</div>
+          <a id="p0" class="dt-box dt-dark" href="#pretraining" style="display:flex; flex-direction:column; min-height:42px; height:42px; border-radius:8px; background:#262624;"><b>Pretraining</b></a>
+          <a id="p1" class="dt-box dt-dark" href="#sft" style="display:flex; flex-direction:column; min-height:42px; height:42px; border-radius:8px; background:#262624;"><b>Supervised Fine-Tuning</b></a>
+          <a id="p2" class="dt-box dt-dark" href="#rl" style="display:flex; flex-direction:column; min-height:42px; height:42px; border-radius:8px; background:#262624;"><b>Phase 1 RL</b></a>
+          <a id="p3" class="dt-box dt-dark" href="#rl" style="display:flex; flex-direction:column; min-height:42px; height:42px; border-radius:8px; background:#262624;"><b>Phase 2 RL</b></a>
+          <div id="h2" class="dt-lab">Alignment interventions</div>
+          <div id="f" class="dt-box" style="display:flex; flex-direction:column;"><b>Data filtering</b></div>
+        </div>
+      </figure>
+      <div class="nav-cluster">
+        <a id="ext-pill" href="/usage" style="display:inline-flex; height:36px; border-radius:18px; border:1px solid #d1d5db;">API Key Usage</a>
+        <a id="nav-1" href="#a">Alpha Item</a>
+        <a id="nav-2" href="#b">Beta Item</a>
+        <a id="nav-3" href="#c">Gamma Item</a>
+      </div>
+    `;
+    document.body.appendChild(root);
+
+    try {
+      const blocks = extractTranslatableBlocks(root, 'zh-CN', new WeakSet(), null);
+      const byId = new Map(blocks.map((b) => [b.element.id, b]));
+
+      expect(byId.get('p0')?.text).toBe('Pretraining');
+      expect(byId.get('p1')?.text).toBe('Supervised Fine-Tuning');
+      expect(byId.get('p2')?.text).toBe('Phase 1 RL');
+      expect(byId.get('p3')?.text).toBe('Phase 2 RL');
+      expect(byId.get('f')?.text).toBe('Data filtering');
+      expect(byId.get('p0')?.links.size).toBe(0);
+
+      // Toolbar pill & non-figure short link cluster remain skipped
+      expect(byId.has('ext-pill')).toBe(false);
+      expect(byId.has('nav-1')).toBe(false);
+      expect(byId.has('nav-2')).toBe(false);
+      expect(byId.has('nav-3')).toBe(false);
+    } finally {
+      root.remove();
+    }
+  });
 });
