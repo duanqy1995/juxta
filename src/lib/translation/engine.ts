@@ -65,9 +65,9 @@ export function resolveLlmProfile(
 }
 
 /**
- * Heuristic check for whether a configured LLM profile natively accepts image inputs.
- * Explicit user overrides (`settings.visionProfileId`) bypass this heuristic so custom internal
- * gateway model names always work.
+ * Heuristic check for whether a configured LLM profile is known to accept image inputs.
+ * Note: `resolveVisionProfile` no longer blocks unknown/text-named profiles with this heuristic;
+ * runtime errors are handled gracefully via `isVisionUnsupportedError` in the background worker.
  */
 export function isVisionCapableModel(profile: ProviderProfile | null | undefined): boolean {
   if (!profile) return false;
@@ -120,11 +120,12 @@ export interface ResolvedVisionProfile {
 }
 
 /**
- * Resolve the best LLM profile for figure / image understanding:
- * 1. Explicit `settings.visionProfileId` if ready (trusted even for custom gateway model names).
- * 2. Active profile if ready and vision-capable.
- * 3. Any ready vision-capable profile in `settings.profiles`.
- * 4. Fallback to any ready text LLM (`isVision: false`) so PDF vector-text fallback can still work.
+ * Resolve the LLM profile for figure / image understanding:
+ * 1. Explicit `settings.visionProfileId` override if ready.
+ * 2. Active profile (or first ready profile via `resolveLlmProfile`), optimistically treated as
+ *    multimodal (`isVision: true`) so modern and custom gateway models work with zero extra setup.
+ *    If the provider rejects image inputs at runtime, `background.ts` catches
+ *    `isVisionUnsupportedError` and falls back to vector text or shows a clear hint.
  */
 export function resolveVisionProfile(settings: UserSettings): ResolvedVisionProfile | null {
   const ready = getReadyProfiles(settings);
@@ -135,18 +136,8 @@ export function resolveVisionProfile(settings: UserSettings): ResolvedVisionProf
     if (explicit) return { profile: explicit, isVision: true, explicit: true };
   }
 
-  const active = getActiveProfile(settings);
-  if (active && isProfileReady(active) && isVisionCapableModel(active)) {
-    return { profile: active, isVision: true, explicit: false };
-  }
-
-  const firstVision = ready.find(isVisionCapableModel);
-  if (firstVision) {
-    return { profile: firstVision, isVision: true, explicit: false };
-  }
-
-  const textFallback = resolveLlmProfile(settings);
-  return textFallback ? { profile: textFallback, isVision: false, explicit: false } : null;
+  const active = resolveLlmProfile(settings);
+  return active ? { profile: active, isVision: true, explicit: false } : null;
 }
 
 /** Disambiguate duplicate profile names in compact selectors by appending the model name. */

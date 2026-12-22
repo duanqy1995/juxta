@@ -268,7 +268,7 @@ export async function readBoundToggleShortcut(): Promise<string> {
   try {
     const cmds = await chrome.commands?.getAll?.();
     const cmd = cmds?.find((c) => c.name === 'toggle-translate');
-    if (cmd) return cmd.shortcut || t('shortcut.unbound');
+    if (cmd) return cmd.shortcut || getToggleShortcutLabel();
   } catch {
     // ignore outside extension runtime
   }

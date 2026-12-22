@@ -264,7 +264,7 @@ describe('resolveEngine', () => {
     // No profiles -> null
     expect(resolveVisionProfile(createDefaultSettings())).toBeNull();
 
-    // Only DeepSeek -> falls back to text LLM (isVision: false)
+    // Only DeepSeek -> optimistically aligns with active profile (isVision: true); runtime errors fall back
     const onlyDeepSeek: UserSettings = {
       ...createDefaultSettings(),
       activeProfileId: dsChat.id,
@@ -272,23 +272,48 @@ describe('resolveEngine', () => {
     };
     expect(resolveVisionProfile(onlyDeepSeek)).toEqual({
       profile: dsChat,
-      isVision: false,
+      isVision: true,
       explicit: false,
     });
 
-    // DeepSeek active + Gemini configured -> auto-selects Gemini for vision
+    // DeepSeek active + Gemini configured -> follows active profile above (zero surprise switching)
     const dsPlusGem: UserSettings = {
       ...createDefaultSettings(),
       activeProfileId: dsChat.id,
       profiles: [dsChat, gemFlash, customGw],
     };
     expect(resolveVisionProfile(dsPlusGem)).toEqual({
+      profile: dsChat,
+      isVision: true,
+      explicit: false,
+    });
+
+    // Switching active profile to Gemini automatically aligns vision profile
+    expect(
+      resolveVisionProfile({
+        ...dsPlusGem,
+        activeProfileId: gemFlash.id,
+      }),
+    ).toEqual({
       profile: gemFlash,
       isVision: true,
       explicit: false,
     });
 
-    // Explicit visionProfileId trusts custom gateway model name
+    // Free translation mode with a ready profile still aligns via resolveLlmProfile
+    expect(
+      resolveVisionProfile({
+        ...dsPlusGem,
+        translationMode: 'free',
+        activeProfileId: gemFlash.id,
+      }),
+    ).toEqual({
+      profile: gemFlash,
+      isVision: true,
+      explicit: false,
+    });
+
+    // Explicit visionProfileId overrides active profile
     const explicitCustom: UserSettings = {
       ...dsPlusGem,
       visionProfileId: customGw.id,
@@ -299,13 +324,27 @@ describe('resolveEngine', () => {
       explicit: true,
     });
 
-    // normalizeSettings clears dangling visionProfileId and sitePolicy 'never' disables image explain
+    // normalizeSettings clears dangling visionProfileId and collapses redundant active==vision override
     const normalized = normalizeSettings({
       ...explicitCustom,
       visionProfileId: 'deleted-id',
       sitePolicies: { 'example.com': 'never' },
     });
     expect(normalized.visionProfileId).toBe('');
+    expect(
+      normalizeSettings({
+        ...dsPlusGem,
+        activeProfileId: dsChat.id,
+        visionProfileId: dsChat.id,
+      }).visionProfileId,
+    ).toBe('');
+    expect(
+      normalizeSettings({
+        ...dsPlusGem,
+        activeProfileId: dsChat.id,
+        visionProfileId: customGw.id,
+      }).visionProfileId,
+    ).toBe(customGw.id);
     expect(normalized.enableImageExplain).toBe(true);
     expect(applySitePolicyToSettings(normalized, 'example.com').enableImageExplain).toBe(false);
   });

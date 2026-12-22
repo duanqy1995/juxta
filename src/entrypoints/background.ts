@@ -982,6 +982,17 @@ export default defineBackground(() => {
       return true;
     }
 
+    if (msg.type === 'GET_TOGGLE_SHORTCUT') {
+      if (sender.id !== chrome.runtime.id) return false;
+      Promise.resolve(chrome.commands?.getAll?.())
+        .then((cmds) => {
+          const cmd = cmds?.find((c) => c.name === 'toggle-translate');
+          sendResponse({ shortcut: cmd?.shortcut ?? '' });
+        })
+        .catch(() => sendResponse({ shortcut: '' }));
+      return true;
+    }
+
     if (msg.type === 'PATCH_SETTINGS') {
       if (sender.id !== chrome.runtime.id) return false;
       applyPageSettingsPatch(msg.patch ?? {}, sender.url)

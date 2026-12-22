@@ -175,6 +175,7 @@ export function normalizeSettings(raw: Partial<UserSettings> | undefined): UserS
 
   const visionProfileId =
     typeof raw.visionProfileId === 'string' &&
+    raw.visionProfileId !== activeProfileId &&
     validProfiles.some((p) => p.id === raw.visionProfileId)
       ? raw.visionProfileId
       : '';

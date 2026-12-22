@@ -60,6 +60,7 @@ export interface ImageCaptureRect {
 export type BackgroundRequest =
   | { type: 'OPEN_OPTIONS' }
   | { type: 'GET_SETTINGS' }
+  | { type: 'GET_TOGGLE_SHORTCUT' }
   | { type: 'PATCH_SETTINGS'; patch: PageSettingsPatch }
   | { type: 'CAPTURE_VISIBLE_IMAGE_RECT'; rect: ImageCaptureRect }
   | { type: 'VIDEO_CACHE_GET'; key: string }
@@ -75,6 +76,7 @@ export type BackgroundRequest =
 export interface BackgroundResponses {
   OPEN_OPTIONS: { ok: boolean };
   GET_SETTINGS: UserSettings;
+  GET_TOGGLE_SHORTCUT: { shortcut: string };
   PATCH_SETTINGS: { ok: boolean };
   CAPTURE_VISIBLE_IMAGE_RECT:
     | { ok: true; dataUrl: string }

@@ -18,8 +18,8 @@ import {
   formatProfileOptionLabel,
   getReadyProfiles,
   isProfileReady,
-  isVisionCapableModel,
   resolveEngine,
+  resolveLlmProfile,
   resolveVisionProfile,
 } from '@/lib/translation/engine';
 import { formatUsageSummary } from '@/lib/translation/usage';
@@ -147,7 +147,15 @@ export default function App() {
 
   const effectiveEngine = resolveEngine(settings);
   const readyProfiles = getReadyProfiles(settings);
+  const activeLlm = resolveLlmProfile(settings);
   const resolvedVision = resolveVisionProfile(settings);
+  const selectedVisionOverrideId =
+    settings.visionProfileId &&
+    settings.visionProfileId !== activeLlm?.id &&
+    readyProfiles.some((p) => p.id === settings.visionProfileId)
+      ? settings.visionProfileId
+      : '';
+  const alternateVisionProfiles = readyProfiles.filter((p) => p.id !== activeLlm?.id);
 
   const confirmHashImport = () => {
     if (!pendingHashImport || pendingHashImport.length === 0) return;
@@ -521,44 +529,37 @@ export default function App() {
                 <div className="flex flex-col gap-1">
                   <select
                     id="jx-vision-profile"
-                    value={settings.visionProfileId || ''}
+                    value={selectedVisionOverrideId}
                     onChange={(e) =>
                       void persist({ ...settings, visionProfileId: e.target.value })
                     }
                     className="w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500"
                   >
                     <option value="">
-                      {isZh
-                        ? '自动选择已配置的视觉模型（推荐）'
-                        : 'Auto-select vision-capable profile (recommended)'}
+                      {activeLlm
+                        ? isZh
+                          ? `跟随上方当前模型（${formatProfileOptionLabel(activeLlm, readyProfiles)} · ${activeLlm.model}）`
+                          : `Follow active model (${formatProfileOptionLabel(activeLlm, readyProfiles)} · ${activeLlm.model})`
+                        : isZh
+                          ? '跟随上方当前模型（请先在上方配置模型）'
+                          : 'Follow active model (configure a model above)'}
                     </option>
-                    {readyProfiles.map((p) => (
+                    {alternateVisionProfiles.map((p) => (
                       <option key={p.id} value={p.id}>
                         {formatProfileOptionLabel(p, readyProfiles)}
-                        {isVisionCapableModel(p)
-                          ? isZh
-                            ? '（视觉）'
-                            : ' (Vision)'
-                          : ''}
+                        {p.model.trim() ? ` · ${p.model.trim()}` : ''}
                       </option>
                     ))}
                   </select>
                   <span className="text-[11px] text-slate-500">
-                    {resolvedVision?.isVision
+                    {resolvedVision
                       ? isZh
-                        ? `当前生效视觉模型：${resolvedVision.profile.name} · ${resolvedVision.profile.model}`
-                        : `Active vision model: ${resolvedVision.profile.name} · ${resolvedVision.profile.model}`
+                        ? `默认直接与上方模型保持一致（${resolvedVision.profile.name} · ${resolvedVision.profile.model}）；若接口返回不支持图片，会自动尝试矢量文本兜底或提示切换。`
+                        : `Aligned with your active model (${resolvedVision.profile.name} · ${resolvedVision.profile.model}). Falls back to vector text or prompts you if the provider rejects images.`
                       : isZh
-                        ? '尚未检测到多模态视觉模型（PDF 读图将自动尝试矢量文本兜底；添加 Gemini / GPT-4o / Claude / Qwen-VL 可获得完整识图）'
-                        : 'No vision-capable model detected yet (PDF figures fall back to embedded vector text; add Gemini, GPT-4o, Claude, or Qwen-VL for full visual reading)'}
+                        ? '尚未配置 LLM 模型；在上方添加任意多模态模型后，读图将自动对齐并立即可用。'
+                        : 'No LLM model configured yet. Add any multimodal model above and figure reading will align automatically.'}
                   </span>
-                  {resolvedVision?.explicit && !isVisionCapableModel(resolvedVision.profile) && (
-                    <span className="text-[11px] text-amber-700">
-                      {isZh
-                        ? `提示：${resolvedVision.profile.model} 通常为纯文本模型，可能不支持图片输入；如读图报错，建议切换为视觉模型或选择「自动选择」。`
-                        : `Note: ${resolvedVision.profile.model} appears text-only and may reject image inputs. Switch to a vision-capable model or Auto-select if needed.`}
-                    </span>
-                  )}
                 </div>
               </div>
             </div>

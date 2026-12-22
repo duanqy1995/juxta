@@ -11,6 +11,11 @@ import { createYouTubeSubtitleController } from '@/entrypoints/content/youtube-s
 import { t } from '@/lib/i18n';
 import { sendToBackground, type TabMessage } from '@/lib/messaging';
 import { detectPageIsTargetLanguage } from '@/lib/page/language';
+import {
+  isEditableShortcutTarget,
+  isTogglePageShortcutEvent,
+  shouldUseFallbackToggleShortcut,
+} from '@/lib/page/toggle-shortcut';
 import { createDefaultSettings, getToggleShortcutLabel } from '@/lib/settings/defaults';
 import { applySitePolicyToSettings, getSitePolicy, normalizeHostname } from '@/lib/settings/storage';
 import {
@@ -264,9 +269,37 @@ export default defineContentScript({
   runAt: 'document_idle',
   async main() {
     const translator = new PageTranslator();
-    let currentSettings: UserSettings = await sendToBackground({ type: 'GET_SETTINGS' }).catch(
-      () => createDefaultSettings(),
-    );
+    let boundCommandShortcut: string | null = null;
+    let lastShortcutCheckAt = 0;
+    let lastKeyboardToggleAt = 0;
+
+    const refreshBoundShortcut = () => {
+      const now = Date.now();
+      if (now - lastShortcutCheckAt < 2000) return;
+      lastShortcutCheckAt = now;
+      sendToBackground({ type: 'GET_TOGGLE_SHORTCUT' })
+        .then((res) => {
+          boundCommandShortcut = typeof res?.shortcut === 'string' ? res.shortcut : '';
+        })
+        .catch(() => {
+          if (boundCommandShortcut === null) boundCommandShortcut = '';
+        });
+    };
+
+    const toggleFromShortcut = () => {
+      const now = Date.now();
+      if (now - lastKeyboardToggleAt < 250) return;
+      lastKeyboardToggleAt = now;
+      translator.toggle();
+    };
+
+    const [loadedSettings, initialShortcut] = await Promise.all([
+      sendToBackground({ type: 'GET_SETTINGS' }).catch(() => createDefaultSettings()),
+      sendToBackground({ type: 'GET_TOGGLE_SHORTCUT' }).catch(() => ({ shortcut: '' })),
+    ]);
+    let currentSettings: UserSettings = loadedSettings;
+    boundCommandShortcut = typeof initialShortcut?.shortcut === 'string' ? initialShortcut.shortcut : '';
+    lastShortcutCheckAt = Date.now();
     const hostname = normalizeHostname(window.location.hostname || '');
     let pageIsTargetLang = detectPageIsTargetLanguage(document, currentSettings.targetLang);
 
@@ -382,6 +415,22 @@ export default defineContentScript({
 
     translator.onStateChange((state) => syncFloating(state));
 
+    // In-page Option+S (macOS) / Alt+S fallback when the browser command shortcut is unbound
+    // (e.g., silent conflict with another extension on fresh install).
+    // Do not stopPropagation so hover-controller observes the combo key and cancels hover preview.
+    document.addEventListener(
+      'keydown',
+      (event: KeyboardEvent) => {
+        if (!shouldUseFallbackToggleShortcut(boundCommandShortcut)) return;
+        if (!isTogglePageShortcutEvent(event)) return;
+        if (isEditableShortcutTarget(event.target)) return;
+        event.preventDefault();
+        toggleFromShortcut();
+      },
+      true,
+    );
+    window.addEventListener('focus', refreshBoundShortcut);
+
     chrome.runtime.onMessage.addListener((rawMessage: unknown, sender, sendResponse) => {
       if (sender.id && sender.id !== chrome.runtime.id) return false;
       const msg = rawMessage as TabMessage;
@@ -407,7 +456,7 @@ export default defineContentScript({
         return false;
       }
       if (msg.type === 'TOGGLE_TRANSLATE') {
-        translator.toggle();
+        toggleFromShortcut();
         sendResponse(getEnrichedState());
         return false;
       }
