@@ -6,6 +6,7 @@
  */
 import { SafeUserError, throwIfAborted } from '@/lib/http';
 import { t } from '@/lib/i18n';
+import { ensureOffscreenDocument } from '@/lib/offscreen-host';
 import { prepareTextForFreeEngine, restoreFreeEngineOutput } from '@/lib/free-engines/web-engines';
 import type { BatchTranslator } from '@/lib/translation/service';
 import type { TargetLanguage } from '@/types';
@@ -158,33 +159,6 @@ export interface OffscreenTranslateRequest {
 export type OffscreenTranslateResponse =
   | { ok: true; results: string[] }
   | { ok: false; error: string };
-
-let creating: Promise<void> | null = null;
-
-async function ensureOffscreenDocument(): Promise<void> {
-  if (
-    import.meta.env.FIREFOX ||
-    typeof chrome.runtime?.getContexts !== 'function' ||
-    typeof chrome.offscreen?.createDocument !== 'function'
-  ) {
-    throw new SafeUserError(t('error.chromeAi.unsupported'));
-  }
-  const contexts = await chrome.runtime.getContexts({
-    contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
-    documentUrls: [chrome.runtime.getURL('offscreen.html')],
-  });
-  if (contexts.length > 0) return;
-  creating ??= chrome.offscreen
-    .createDocument({
-      url: 'offscreen.html',
-      reasons: [chrome.offscreen.Reason.DOM_PARSER],
-      justification: "Run Chrome's on-device Translator API, which requires a DOM window context.",
-    })
-    .finally(() => {
-      creating = null;
-    });
-  await creating;
-}
 
 export async function translateWithChromeAi(
   texts: string[],

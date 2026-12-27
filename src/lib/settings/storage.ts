@@ -8,6 +8,9 @@ import { t } from '@/lib/i18n';
 import { endpointOrigin, isLoopbackUrl, isSensitiveHeaderEntry, parseHttpUrl } from '@/lib/llm/transport';
 import { createDefaultSettings } from '@/lib/settings/defaults';
 import {
+  ASR_PROTOCOL_IDS,
+  ASR_PROVIDER_IDS,
+  ASR_SOURCE_LANG_IDS,
   DISPLAY_MODES,
   FLOATING_BUTTON_MODE_IDS,
   FREE_ENGINE_IDS,
@@ -19,8 +22,8 @@ import {
   TARGET_LANGUAGE_IDS,
   TRANSLATION_MODE_IDS,
   TRANSLATION_THEMES,
+  type AsrSettings,
   type GlossaryEntry,
-  type InputTranslateSettings,
   type ProviderProfile,
   type ReadingHookRule,
   type ReadingHooksSettings,
@@ -211,6 +214,33 @@ export function normalizeSettings(raw: Partial<UserSettings> | undefined): UserS
     positionY: clampNumber(rawSub.positionY, 4, 85, defaults.subtitle.positionY),
   };
 
+  const rawAsr: Partial<AsrSettings> = raw.asr ?? {};
+  const rawAsrBaseUrl =
+    typeof rawAsr.baseUrl === 'string' && rawAsr.baseUrl.trim()
+      ? rawAsr.baseUrl.trim().slice(0, 500)
+      : defaults.asr.baseUrl;
+  let validAsrBaseUrl = defaults.asr.baseUrl;
+  try {
+    parseHttpUrl(rawAsrBaseUrl);
+    validAsrBaseUrl = rawAsrBaseUrl;
+  } catch {
+    validAsrBaseUrl = defaults.asr.baseUrl;
+  }
+  const asrInlineKey = typeof rawAsr.apiKey === 'string' ? rawAsr.apiKey.trim() : '';
+  const asr: AsrSettings = {
+    provider: pickEnum(rawAsr.provider, ASR_PROVIDER_IDS, defaults.asr.provider),
+    baseUrl: validAsrBaseUrl,
+    apiKey: asrInlineKey,
+    hasApiKey: Boolean(asrInlineKey || rawAsr.hasApiKey) || undefined,
+    model:
+      typeof rawAsr.model === 'string' && rawAsr.model.trim()
+        ? rawAsr.model.trim().slice(0, 180)
+        : defaults.asr.model,
+    protocol: pickEnum(rawAsr.protocol, ASR_PROTOCOL_IDS, defaults.asr.protocol),
+    authMode: pickEnum(rawAsr.authMode, PROVIDER_AUTH_MODES, defaults.asr.authMode),
+    sourceLang: pickEnum(rawAsr.sourceLang, ASR_SOURCE_LANG_IDS, defaults.asr.sourceLang),
+  };
+
   const sitePolicies: Record<string, SitePolicy> = {};
   if (raw.sitePolicies && typeof raw.sitePolicies === 'object' && !Array.isArray(raw.sitePolicies)) {
     for (const [host, policy] of Object.entries(raw.sitePolicies)) {
@@ -241,13 +271,6 @@ export function normalizeSettings(raw: Partial<UserSettings> | undefined): UserS
           enabled: e.enabled !== false,
         }))
     : defaults.glossary;
-
-  const rawInput: Partial<InputTranslateSettings> = raw.inputTranslate ?? {};
-  const inputTranslate: InputTranslateSettings = {
-    enabled: pickBool(rawInput.enabled, defaults.inputTranslate.enabled),
-    triggerByTripleSpace: pickBool(rawInput.triggerByTripleSpace, defaults.inputTranslate.triggerByTripleSpace),
-    targetLang: pickEnum(rawInput.targetLang, TARGET_LANGUAGE_IDS, defaults.inputTranslate.targetLang),
-  };
 
   const defaultHooks = createDefaultReadingHooksSettings();
   const rawHooks: Partial<ReadingHooksSettings> | undefined = raw.readingHooks;
@@ -295,9 +318,9 @@ export function normalizeSettings(raw: Partial<UserSettings> | undefined): UserS
     translationMode: pickEnum(raw.translationMode, TRANSLATION_MODE_IDS, defaults.translationMode),
     freeEngine: pickEnum(raw.freeEngine, FREE_ENGINE_IDS, defaults.freeEngine),
     subtitle,
+    asr,
     sitePolicies,
     glossary,
-    inputTranslate,
     readingHooks,
   };
 }
@@ -325,8 +348,20 @@ export function stripSecretsFromSettings(settings: UserSettings): {
     };
   });
 
+  const asrTrimmed = settings.asr.apiKey.trim();
+  if (asrTrimmed) {
+    extractedSecrets.__asr__ = asrTrimmed;
+    hadInlineSecrets = true;
+  }
+  const asrHasKey = Boolean(asrTrimmed || settings.asr.hasApiKey);
+  const redactedAsr: AsrSettings = {
+    ...settings.asr,
+    apiKey: '',
+    hasApiKey: asrHasKey || undefined,
+  };
+
   return {
-    redacted: { ...settings, profiles },
+    redacted: { ...settings, profiles, asr: redactedAsr },
     extractedSecrets,
     hadInlineSecrets,
   };
@@ -347,6 +382,11 @@ export function sanitizeSettingsForPage(settings: UserSettings): UserSettings {
       model: p.model,
       authMode: p.authMode,
     })),
+    asr: {
+      ...settings.asr,
+      apiKey: '',
+      hasApiKey: Boolean(settings.asr.apiKey.trim() || settings.asr.hasApiKey) || undefined,
+    },
   };
 }
 
@@ -355,6 +395,8 @@ export function hydrateSettingsWithSecrets(
   settings: UserSettings,
   secrets: Record<string, string>,
 ): UserSettings {
+  const asrStored = Object.hasOwn(secrets, '__asr__') ? secrets.__asr__?.trim() : '';
+  const asrKey = settings.asr.apiKey.trim() || asrStored || '';
   return {
     ...settings,
     profiles: settings.profiles.map((p) => {
@@ -366,6 +408,11 @@ export function hydrateSettingsWithSecrets(
         hasApiKey: Boolean(apiKey || p.hasApiKey) || undefined,
       };
     }),
+    asr: {
+      ...settings.asr,
+      apiKey: asrKey,
+      hasApiKey: Boolean(asrKey || settings.asr.hasApiKey) || undefined,
+    },
   };
 }
 
@@ -586,7 +633,6 @@ export function applySitePolicyToSettings(settings: UserSettings, hostname: stri
     enableHoverTranslate: false,
     enableImageExplain: false,
     subtitle: { ...settings.subtitle, enabled: false },
-    inputTranslate: { ...settings.inputTranslate, enabled: false },
     readingHooks: { ...settings.readingHooks, enabled: false, enableUserscriptBridge: false },
   };
 }

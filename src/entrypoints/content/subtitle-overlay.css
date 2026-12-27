@@ -38,6 +38,25 @@
   background: rgba(37, 99, 235, 0.88);
   border-color: rgba(191, 219, 254, 0.55);
 }
+.jx-yt-pill-btn.asr-live {
+  background: rgba(5, 150, 105, 0.92);
+  border-color: rgba(167, 243, 208, 0.65);
+}
+.jx-yt-status-link {
+  margin-top: 2px;
+  border: 1px solid rgba(147, 197, 253, 0.45);
+  background: rgba(37, 99, 235, 0.85);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  align-self: center;
+}
+.jx-yt-status-link:hover {
+  background: #1d4ed8;
+}
 .jx-yt-sub-box {
   position: absolute;
   transform: translateX(-50%);

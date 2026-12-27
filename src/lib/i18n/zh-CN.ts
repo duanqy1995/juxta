@@ -200,10 +200,6 @@ export const zhCN: Record<MessageKey, string> = {
   'hooks.loading': '正在结合上下文分析内容…',
   'hooks.emptyContent': '该区域内未提取到可分析的文本内容。',
   'hooks.userscriptTitle': '油猴自定义 Hook',
-  'input.translating': '正在翻译输入框…',
-  'input.done': '已译为 {lang}',
-  'input.failed': '输入框翻译失败：{error}',
-  'input.gmailProtected': '检测到邮件引用或签名，请选中草稿正文后再翻译',
   'yt.pillLabel': '双语字幕',
   'yt.pillTitle': '开关 Juxta 双语字幕',
   'yt.sidebarTitle': '字幕列表',
@@ -246,4 +242,17 @@ export const zhCN: Record<MessageKey, string> = {
   'pdf.exportPageComment': '第 {page} 页',
   'pdf.exportSuffixBilingual': '双语',
   'pdf.exportSuffixTranslated': '译文',
+  'tts.speak': '朗读',
+  'tts.stop': '停止',
+  'tts.title': '语音朗读（浏览器内置轻量 TTS）',
+  'asr.pillIdle': '🎙 AI 字幕',
+  'asr.pillActive': '🎙 转录中',
+  'asr.pillTitle': '为无字幕视频开启实时语音识别双语字幕',
+  'asr.listening': '正在聆听视频语音并实时生成双语字幕…',
+  'asr.pausedHint': '播放视频后继续实时语音转录',
+  'asr.noCaptionHint': '暂未检测到原生字幕，可点击右上角「🎙 AI 字幕」开启实时语音识别',
+  'asr.crossOriginHint':
+    '该视频音轨受跨域保护无法页内直采：请点击浏览器右上角 Juxta 图标 → 开启「标签页音频实时字幕」',
+  'error.noAsrProvider':
+    '无字幕语音识别需先配置语音渠道（推荐免费硅基流动 SenseVoice、OpenRouter、Groq、Gemini 或本地 Whisper），请在设置页开启',
 };

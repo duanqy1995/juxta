@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeSafeImageBadgePosition,
   extractImageCaption,
   findImageUnderPointer,
   getImageTargetCacheKey,
@@ -184,5 +185,80 @@ describe('webpage content image eligibility & caption extraction', () => {
     txFig.append(txCard, iconSvg.cloneNode(true));
     document.body.appendChild(txFig);
     expect(isEligibleContentFigure(txFig)).toBe(false);
+  });
+
+  it('places the Explain badge away from [×] close buttons and shifts corners when obstacles exist', () => {
+    document.body.innerHTML = '';
+
+    const setBox = (el: Element, left: number, top: number, width: number, height: number) => {
+      el.getBoundingClientRect = () =>
+        ({
+          left,
+          top,
+          right: left + width,
+          bottom: top + height,
+          width,
+          height,
+          x: left,
+          y: top,
+          toJSON: () => ({}),
+        }) as DOMRect;
+    };
+
+    const viewport = { width: 1200, height: 800 };
+    const badgeSize = { width: 68, height: 28 };
+
+    // Lightbox modal with a top-right [×] close button overlaid on the image
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    setBox(modal, 0, 0, 1200, 800);
+
+    const img = mockImg({ width: 800, height: 500, alt: 'Zoomed architecture figure' });
+    setBox(img, 200, 100, 800, 500);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.setAttribute('aria-label', 'Close preview');
+    closeBtn.textContent = '×';
+    setBox(closeBtn, 956, 108, 36, 36); // top-right of image
+
+    modal.append(img, closeBtn);
+    document.body.appendChild(modal);
+
+    // Hovering directly on the [×] close button must NOT trigger the image badge
+    expect(findImageUnderPointer(closeBtn, 970, 120)).toBeNull();
+    // Hovering the image itself still resolves cleanly
+    expect(findImageUnderPointer(img, 500, 300)).toBe(img);
+
+    // Default placement anchors at bottom-left (200 + 12 = 212, 600 - 28 - 12 = 560), far from top-right [×]
+    const pos1 = computeSafeImageBadgePosition(img, badgeSize, viewport);
+    expect(pos1).toEqual({ left: 212, top: 560 });
+
+    // Add a bottom-left control (e.g. zoom/play pill) -> badge automatically shifts to bottom-right
+    const bottomLeftBtn = document.createElement('button');
+    bottomLeftBtn.textContent = 'Zoom';
+    setBox(bottomLeftBtn, 208, 554, 76, 34);
+    modal.appendChild(bottomLeftBtn);
+
+    const pos2 = computeSafeImageBadgePosition(img, badgeSize, viewport);
+    expect(pos2).toEqual({ left: 920, top: 560 });
+
+    // Add a bottom-right control too -> badge shifts cleanly to top-left (still never colliding with top-right [×]!)
+    const bottomRightBtn = document.createElement('button');
+    bottomRightBtn.textContent = '1/4';
+    setBox(bottomRightBtn, 916, 554, 76, 34);
+    modal.appendChild(bottomRightBtn);
+
+    const pos3 = computeSafeImageBadgePosition(img, badgeSize, viewport);
+    expect(pos3).toEqual({ left: 212, top: 112 });
+
+    // Clickable `<a href="full.png"><img /></a>` wrapper must still allow image detection
+    const linkWrap = document.createElement('a');
+    linkWrap.href = 'https://example.com/full.png';
+    const linkedImg = mockImg({ width: 500, height: 320, alt: 'Linked chart' });
+    setBox(linkWrap, 60, 120, 500, 320);
+    setBox(linkedImg, 60, 120, 500, 320);
+    linkWrap.appendChild(linkedImg);
+    document.body.appendChild(linkWrap);
+    expect(findImageUnderPointer(linkWrap, 200, 220)).toBe(linkedImg);
   });
 });

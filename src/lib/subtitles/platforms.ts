@@ -15,11 +15,28 @@ export function parseYouTubeVideoId(href = window.location.href): string | null 
   try {
     const url = new URL(href);
     const v = url.searchParams.get('v');
-    if (v) return v;
-    const shortsMatch = /^\/shorts\/([A-Za-z0-9_-]{6,})/.exec(url.pathname);
+    if (v && /^[A-Za-z0-9_-]{6,20}$/.test(v)) return v;
+    const shortsMatch = /^\/shorts\/([A-Za-z0-9_-]{6,20})/.exec(url.pathname);
     if (shortsMatch) return shortsMatch[1];
-    const embedMatch = /^\/embed\/([A-Za-z0-9_-]{6,})/.exec(url.pathname);
+    const embedMatch = /^\/embed\/([A-Za-z0-9_-]{6,20})/.exec(url.pathname);
     if (embedMatch) return embedMatch[1];
+    const liveMatch = /^\/live\/([A-Za-z0-9_-]{6,20})/.exec(url.pathname);
+    if (liveMatch) return liveMatch[1];
+    // Google Search `#sv=...` embeds YouTube at `/embed/?enablejsapi=1&embed_config={"video_id":"..."}`
+    const embedConfigRaw = url.searchParams.get('embed_config');
+    if (embedConfigRaw && embedConfigRaw.length < 10_000) {
+      const parsed = JSON.parse(embedConfigRaw) as {
+        video_id?: unknown;
+        videoId?: unknown;
+      };
+      const candidate =
+        typeof parsed?.video_id === 'string'
+          ? parsed.video_id
+          : typeof parsed?.videoId === 'string'
+            ? parsed.videoId
+            : '';
+      if (/^[A-Za-z0-9_-]{6,20}$/.test(candidate)) return candidate;
+    }
   } catch {
     // ignore malformed URLs
   }

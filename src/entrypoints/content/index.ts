@@ -1,7 +1,7 @@
 import './style.css';
 import { createHoverTranslateController } from '@/entrypoints/content/hover-controller';
+import { createGenericVideoSubtitleController } from '@/entrypoints/content/generic-video-subtitle';
 import { createImagePopoverController } from '@/entrypoints/content/image-popover';
-import { createInputTranslatorController } from '@/entrypoints/content/input-translator';
 import { createNetflixSubtitleController } from '@/entrypoints/content/netflix-subtitle';
 import { PageTranslator } from '@/entrypoints/content/page-translator';
 import { createReadingHooksController } from '@/entrypoints/content/reading-hooks';
@@ -378,7 +378,8 @@ export default defineContentScript({
     });
     const youtubeSubtitle = createYouTubeSubtitleController(effective(currentSettings));
     const netflixSubtitle = createNetflixSubtitleController(effective(currentSettings));
-    const inputTranslator = createInputTranslatorController(effective(currentSettings));
+    const genericVideoSubtitle = createGenericVideoSubtitleController(effective(currentSettings));
+    const activeVideoSubtitle = youtubeSubtitle ?? genericVideoSubtitle;
 
     if (isNetflixHost(hostname)) {
       window.addEventListener('popstate', () => syncFloating());
@@ -444,9 +445,9 @@ export default defineContentScript({
         imagePopover.updateSettings(eff);
         readingHooks.updateSettings(eff);
         hoverController.updateSettings(eff);
-        inputTranslator.updateSettings(eff);
         youtubeSubtitle?.updateSettings(eff);
         netflixSubtitle?.updateSettings(eff);
+        genericVideoSubtitle?.updateSettings(eff);
         maybeAutoTranslate();
         syncFloating();
         return false;
@@ -463,6 +464,50 @@ export default defineContentScript({
       if (msg.type === 'SET_DISPLAY_MODE') {
         translator.configure({ displayMode: msg.mode });
         sendResponse(getEnrichedState());
+        return false;
+      }
+      if (msg.type === 'GET_PAGE_VIDEO_ASR_STATUS') {
+        const status = activeVideoSubtitle?.getLiveAsrStatus?.() ?? {
+          hasVideo: false,
+          active: false,
+        };
+        const hasChildYtEmbed = Boolean(
+          document.querySelector(
+            'iframe[src*="youtube.com/embed"], iframe[src*="youtube-nocookie.com/embed"]',
+          ),
+        );
+        if (!status.hasVideo && hasChildYtEmbed) {
+          return false;
+        }
+        sendResponse(status);
+        return false;
+      }
+      if (msg.type === 'TOGGLE_PAGE_VIDEO_ASR') {
+        const status = activeVideoSubtitle?.getLiveAsrStatus?.();
+        const hasChildYtEmbed = Boolean(
+          document.querySelector(
+            'iframe[src*="youtube.com/embed"], iframe[src*="youtube-nocookie.com/embed"]',
+          ),
+        );
+        if (!status?.hasVideo && hasChildYtEmbed) {
+          return false;
+        }
+        if (!activeVideoSubtitle?.toggleLiveAsr) {
+          sendResponse({ ok: false, active: false, reason: 'no-video' });
+          return false;
+        }
+        activeVideoSubtitle
+          .toggleLiveAsr()
+          .then((res) => sendResponse(res))
+          .catch(() => sendResponse({ ok: false, active: false, reason: 'unsupported' }));
+        return true;
+      }
+      if (msg.type === 'INGEST_TAB_ASR_CUE') {
+        activeVideoSubtitle?.ingestExternalAsrCue?.(msg);
+        return false;
+      }
+      if (msg.type === 'TAB_ASR_STATE_CHANGED') {
+        activeVideoSubtitle?.setTabAsrActive?.(msg.active, msg.error);
         return false;
       }
       if (msg.type === 'RETRANSLATE_PAGE') {

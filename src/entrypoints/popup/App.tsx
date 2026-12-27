@@ -83,6 +83,10 @@ export default function App() {
   const [tabStatus, setTabStatus] = useState<'ready' | 'pdf' | 'need-reload' | 'unsupported'>(
     'ready',
   );
+  const [liveAsrActive, setLiveAsrActive] = useState<boolean>(false);
+  const [liveAsrMode, setLiveAsrMode] = useState<'element' | 'tab' | undefined>(undefined);
+  const [hasTabCapturePerm, setHasTabCapturePerm] = useState<boolean>(false);
+  const [asrNotice, setAsrNotice] = useState<string>('');
 
   useEffect(() => {
     document.documentElement.lang = getUiLocale();
@@ -93,11 +97,37 @@ export default function App() {
     sendToBackground({ type: 'GET_GLOBAL_USAGE' })
       .then((u) => setGlobalUsage({ requests: u.requests ?? 0, cacheHits: u.cacheHits ?? 0 }))
       .catch(() => {});
+    if (!import.meta.env.FIREFOX && chrome.permissions?.contains) {
+      chrome.permissions
+        .contains({ permissions: ['tabCapture'] })
+        .then(setHasTabCapturePerm)
+        .catch(() => {});
+    }
 
     (async () => {
       const tab = await getActiveTab();
       const url = tab?.url ?? '';
       setActiveTabUrl(url);
+
+      if (tab?.id) {
+        sendToBackground({ type: 'GET_TAB_CAPTURE_ASR_STATUS', tabId: tab.id })
+          .then((res) => {
+            if (res?.active) {
+              setLiveAsrActive(true);
+              setLiveAsrMode('tab');
+            }
+          })
+          .catch(() => {});
+        chrome.tabs
+          .sendMessage(tab.id, { type: 'GET_PAGE_VIDEO_ASR_STATUS' })
+          .then((st: { hasVideo?: boolean; active?: boolean; mode?: 'element' | 'tab' } | undefined) => {
+            if (st?.active) {
+              setLiveAsrActive(true);
+              setLiveAsrMode(st.mode ?? 'element');
+            }
+          })
+          .catch(() => {});
+      }
 
       if (isPdfUrl(url)) {
         setTabStatus('pdf');
@@ -139,6 +169,86 @@ export default function App() {
   const arxivHtmlUrl = getArxivHtmlUrl(activeTabUrl);
 
   const openOptions = () => chrome.runtime.openOptionsPage();
+
+  const handleToggleLiveVideoAsr = () => {
+    setAsrNotice('');
+    if (liveAsrActive && liveAsrMode === 'tab') {
+      sendToBackground({ type: 'STOP_TAB_CAPTURE_ASR' })
+        .then(() => {
+          setLiveAsrActive(false);
+          setLiveAsrMode(undefined);
+        })
+        .catch(() => {});
+      return;
+    }
+
+    // Keep synchronous user-gesture path ready if tabCapture is already granted
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const tab = tabs[0];
+      if (!tab?.id) return;
+      const tabId = tab.id;
+
+      // Try Tier-1 zero-permission in-frame <video>.captureStream() first (works on YouTube, Google #sv embeds, MSE, Firefox)
+      chrome.tabs.sendMessage(
+        tabId,
+        { type: 'TOGGLE_PAGE_VIDEO_ASR' },
+        (res: { ok?: boolean; active?: boolean; reason?: string } | undefined) => {
+          void chrome.runtime.lastError;
+          if (res?.ok) {
+            setLiveAsrActive(Boolean(res.active));
+            setLiveAsrMode(res.active ? 'element' : undefined);
+            return;
+          }
+
+          if (import.meta.env.FIREFOX || typeof chrome.tabCapture?.getMediaStreamId !== 'function') {
+            setAsrNotice(
+              isZh
+                ? '当前页未检测到可直采音轨的视频（请先播放视频或点击播放器右上角「🎙 AI 字幕」）'
+                : 'No capturable video detected yet. Play the video first or click "🎙 AI CC" on the player.',
+            );
+            return;
+          }
+
+          if (!hasTabCapturePerm) {
+            chrome.permissions.request({ permissions: ['tabCapture'] }, (granted) => {
+              void chrome.runtime.lastError;
+              if (granted) {
+                setHasTabCapturePerm(true);
+                setAsrNotice(
+                  isZh
+                    ? '已授予音频捕获权限，请再点一次开启实时字幕'
+                    : 'Audio permission granted — click once more to start live CC',
+                );
+              }
+            });
+            return;
+          }
+
+          chrome.tabCapture.getMediaStreamId({ targetTabId: tabId }, (streamId) => {
+            const err = chrome.runtime.lastError;
+            if (err || !streamId) {
+              setAsrNotice(
+                isZh
+                  ? '请先在页面中播放视频，或直接点击视频右上角「🎙 AI 字幕」'
+                  : 'Start playing the video first, or click "🎙 AI CC" on the player.',
+              );
+              return;
+            }
+            sendToBackground({ type: 'START_TAB_CAPTURE_ASR', tabId, streamId })
+              .then((startRes) => {
+                if (startRes.ok) {
+                  setLiveAsrActive(true);
+                  setLiveAsrMode('tab');
+                } else if (startRes.error) {
+                  setAsrNotice(startRes.error);
+                }
+              })
+              .catch(() => {});
+          });
+        },
+      );
+    });
+  };
 
   const openPdfReader = (srcUrl?: string) => {
     chrome.tabs.create({ url: buildPdfViewerUrl(srcUrl) });
@@ -431,6 +541,31 @@ export default function App() {
               {t('common.translatedOnly')}
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={handleToggleLiveVideoAsr}
+            className={`mt-2 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+              liveAsrActive
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <span>
+              {liveAsrActive
+                ? isZh
+                  ? '🎙 视频语音实时转录中 · 点击停止'
+                  : '🎙 Live Video CC Active · Click to Stop'
+                : isZh
+                  ? '🎙 无字幕视频实时双语转录'
+                  : '🎙 Live CC for Captionless Video'}
+            </span>
+          </button>
+          {asrNotice && (
+            <p className="mt-1.5 text-center text-[11px] leading-snug text-amber-700">
+              {asrNotice}
+            </p>
+          )}
         </section>
       )}
 

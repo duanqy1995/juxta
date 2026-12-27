@@ -203,10 +203,6 @@ export const en = {
   'hooks.loading': 'Analyzing section / table with AI…',
   'hooks.emptyContent': 'No extractable text found inside this element.',
   'hooks.userscriptTitle': 'Userscript Hook',
-  'input.translating': 'Translating input…',
-  'input.done': 'Translated to {lang}',
-  'input.failed': 'Input translation failed: {error}',
-  'input.gmailProtected': 'Email quote/signature detected; select only your draft text to translate',
   'yt.pillLabel': 'Bilingual CC',
   'yt.pillTitle': 'Toggle Juxta bilingual subtitles',
   'yt.sidebarTitle': 'Transcript',
@@ -249,6 +245,19 @@ export const en = {
   'pdf.exportPageComment': 'Page {page}',
   'pdf.exportSuffixBilingual': 'bilingual',
   'pdf.exportSuffixTranslated': 'translated',
+  'tts.speak': 'Speak',
+  'tts.stop': 'Stop',
+  'tts.title': 'Read aloud (browser TTS)',
+  'asr.pillIdle': '🎙 AI CC',
+  'asr.pillActive': '🎙 Live',
+  'asr.pillTitle': 'Live speech-to-text subtitles for videos without captions',
+  'asr.listening': 'Listening to video audio for speech…',
+  'asr.pausedHint': 'Play the video to resume live AI transcription',
+  'asr.noCaptionHint': 'No native captions detected yet — click "🎙 AI CC" at top-right to transcribe audio',
+  'asr.crossOriginHint':
+    'Cross-origin audio cannot be tapped directly in-page. Click the Juxta browser icon → "Tab Audio Live CC".',
+  'error.noAsrProvider':
+    'Live audio transcription needs an ASR provider (free SiliconFlow SenseVoice, OpenRouter, Groq, Gemini, or local Whisper). Click Settings to configure.',
 } as const;
 
 export type MessageKey = keyof typeof en;

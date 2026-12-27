@@ -62,6 +62,47 @@ export type SitePolicy = (typeof SITE_POLICIES)[number];
 export const TRANSLATION_SCENES = ['webpage', 'subtitle', 'pdf'] as const;
 export type TranslationScene = (typeof TRANSLATION_SCENES)[number];
 
+export const ASR_PROVIDER_IDS = [
+  'follow',
+  'siliconflow',
+  'openrouter',
+  'groq',
+  'gemini',
+  'openai',
+  'local',
+  'custom',
+] as const;
+export type AsrProvider = (typeof ASR_PROVIDER_IDS)[number];
+
+export const ASR_PROTOCOL_IDS = ['auto', 'transcriptions', 'chat-audio', 'gemini'] as const;
+export type AsrProtocol = (typeof ASR_PROTOCOL_IDS)[number];
+
+export const ASR_SOURCE_LANG_IDS = [
+  'auto',
+  'en',
+  'zh',
+  'ja',
+  'ko',
+  'es',
+  'fr',
+  'de',
+  'ru',
+] as const;
+export type AsrSourceLang = (typeof ASR_SOURCE_LANG_IDS)[number];
+
+export interface AsrSettings {
+  /** 'follow' automatically reuses a ready audio-capable LLM profile (OpenRouter / Gemini / OpenAI / SiliconFlow / Groq). */
+  provider: AsrProvider;
+  baseUrl: string;
+  /** Plaintext only inside privileged contexts; scrubbed from chrome.storage.local & content scripts. */
+  apiKey: string;
+  hasApiKey?: boolean;
+  model: string;
+  protocol: AsrProtocol;
+  authMode: ProviderAuthMode;
+  sourceLang: AsrSourceLang;
+}
+
 export interface ProviderProfile {
   id: string;
   name: string;
@@ -116,10 +157,34 @@ export interface GlossaryEntry {
   enabled: boolean;
 }
 
-export interface InputTranslateSettings {
-  enabled: boolean;
-  triggerByTripleSpace: boolean;
-  targetLang: TargetLanguage;
+export const USAGE_SCENE_IDS = [
+  'webpage',
+  'subtitle',
+  'pdf',
+  'explain',
+  'image',
+  'hook',
+] as const;
+export type UsageSceneId = (typeof USAGE_SCENE_IDS)[number];
+
+export interface UsageBucket {
+  /** Total prompt / input tokens (uncached + cachedIn). */
+  in: number;
+  /** Subset of `in` served from API Prompt Cache (`0 <= cachedIn <= in`). */
+  cachedIn: number;
+  /** Output / completion tokens. */
+  out: number;
+  /** Upstream LLM API request count. */
+  req: number;
+  /** Local translation cache hit segments (0 network tokens consumed). */
+  localHits: number;
+  /** Estimated USD cost (incorporating Prompt Cache discount). */
+  cost: number;
+}
+
+export interface UsageModelBucket extends UsageBucket {
+  label: string;
+  updatedAt: number;
 }
 
 export interface ReadingHookRule {
@@ -162,15 +227,30 @@ export interface SubtitleSettings {
 }
 
 export interface UsageMetrics {
+  /** Total input tokens (uncached + cachedPromptTokens). */
   promptTokens: number;
+  /** Subset of `promptTokens` served from API Prompt Cache (`0 <= cachedPromptTokens <= promptTokens`). */
+  cachedPromptTokens?: number;
   completionTokens: number;
   totalTokens: number;
   estimatedCostUsd: number;
   requests: number;
+  /** Free-engine request count (0 LLM tokens consumed). */
+  freeRequests?: number;
+  /** Local translation cache hit segments (0 network requests needed). */
   cacheHits: number;
   estimated: boolean;
+  /** Count of LLM requests whose token usage was estimated locally rather than returned by API. */
+  estimatedRequests?: number;
   engineLabel?: string;
   isFreeEngine?: boolean;
+  updatedAt?: number;
+  /** Bounded incremental daily buckets (`YYYY-MM-DD`, most recent 30 days). */
+  daily?: Record<string, UsageBucket>;
+  /** Bounded incremental per-model buckets (top/recent 12 LLM models). */
+  byModel?: Record<string, UsageModelBucket>;
+  /** Fixed incremental per-scene buckets. */
+  byScene?: Partial<Record<UsageSceneId, UsageBucket>>;
 }
 
 export interface UserSettings {
@@ -192,9 +272,9 @@ export interface UserSettings {
   translationMode: TranslationMode;
   freeEngine: FreeEngineId;
   subtitle: SubtitleSettings;
+  asr: AsrSettings;
   sitePolicies: Record<string, SitePolicy>;
   glossary: GlossaryEntry[];
-  inputTranslate: InputTranslateSettings;
   readingHooks: ReadingHooksSettings;
 }
 

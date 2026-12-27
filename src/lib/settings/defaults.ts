@@ -307,13 +307,17 @@ export function createDefaultSettings(): UserSettings {
       positionX: 50,
       positionY: 10,
     },
+    asr: {
+      provider: 'follow',
+      baseUrl: 'https://api.siliconflow.cn/v1',
+      apiKey: '',
+      model: 'FunAudioLLM/SenseVoiceSmall',
+      protocol: 'auto',
+      authMode: 'bearer',
+      sourceLang: 'auto',
+    },
     sitePolicies: {},
     glossary: [],
-    inputTranslate: {
-      enabled: true,
-      triggerByTripleSpace: false,
-      targetLang: targetLang === 'en' ? 'zh-CN' : 'en',
-    },
     readingHooks: createDefaultReadingHooksSettings(),
   };
 }

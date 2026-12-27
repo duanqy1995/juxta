@@ -46,7 +46,7 @@
       'cta.viewGithub': 'View Source on GitHub',
       'cta.downloadZip': 'Download Latest ZIP',
       'cta.feedback': 'Request a Feature / Report Issue',
-      'hero.badge': 'MIT Open Source · v0.1.18 · Zero Account & Zero Telemetry',
+      'hero.badge': 'MIT Open Source · v0.1.19 · Zero Account & Zero Telemetry',
       'hero.title': 'Read the Web, Papers & Videos in Two Languages',
       'hero.subtitle':
         'One lightweight Chrome extension for bilingual webpages, arXiv HTML paper hooks, multimodal AI figure reading, in-place local & online PDF translation, and YouTube / Netflix dual subtitles — free out of the box, or bring your own API key & local Ollama.',
@@ -185,7 +185,7 @@
       'cta.viewGithub': '查看 GitHub 源码',
       'cta.downloadZip': '下载最新 ZIP 安装包',
       'cta.feedback': '提需求 / 反馈问题',
-      'hero.badge': 'MIT 开源 · v0.1.18 · 零账号 · 零订阅 · 零埋点',
+      'hero.badge': 'MIT 开源 · v0.1.19 · 零账号 · 零订阅 · 零埋点',
       'hero.title': '网页、论文与视频，一站式双语精读',
       'hero.subtitle':
         '轻量开源 Chrome 扩展：网页双语对照、arXiv HTML 论文阅读 Hook、多模态图表 AI 读图、本地与在线原位 PDF 双语阅读、YouTube / Netflix 双语字幕——内置免费机翻开箱即用，也可自接任意大模型 API 或本地 Ollama。',
@@ -215,7 +215,7 @@
       'features.subtitle': '六大高频工作流深度打磨，专为开发者、科研人员与双语阅读者打造。',
       'feat.web.title': '不破坏排版的网页双语精读',
       'feat.web.desc':
-        '段落下方流式对照译文，一键切换纯译文模式；智能保护代码块、行内代码、数学公式、X 长文、现代控制台及 arXiv SVG 卡片（自动拉伸防溢出重叠），并支持划词解释、快捷键悬停单段速译与输入框翻译。',
+        '段落下方流式对照译文，一键切换纯译文模式；智能保护代码块、行内代码、数学公式、X 长文、现代控制台及 arXiv SVG 卡片（自动拉伸防溢出重叠），并支持划词语境解释、原生语音朗读与快捷键悬停单段速译。',
       'feat.hooks.title': 'arXiv 论文阅读 Hook 与油猴桥接',
       'feat.hooks.desc':
         '打开 arXiv HTML 自动挂载「总结本节」「解读表格」「论文速览」「解读定理」清淡按钮；支持任意站点自定义 CSS 规则与 Prompt，并提供按域名白名单开启的油猴安全桥接。',

@@ -40,7 +40,10 @@ export function countMessageImages(messages: readonly ChatMessage[]): number {
 }
 
 export interface TokenUsage {
+  /** Total input tokens (uncached + cachedPromptTokens). */
   promptTokens: number;
+  /** Subset of `promptTokens` served from provider Prompt / KV Cache (`0 <= cachedPromptTokens <= promptTokens`). */
+  cachedPromptTokens?: number;
   completionTokens: number;
   totalTokens: number;
 }
@@ -51,6 +54,8 @@ export interface BodyOptions {
   maxTokens?: number;
   /** Drop temperature / max tokens for reasoning models that reject them. */
   omitSamplingParams?: boolean;
+  /** Drop OpenAI `stream_options: { include_usage: true }` for gateways that reject it. */
+  omitStreamUsage?: boolean;
 }
 
 export interface StreamEvent {
@@ -144,13 +149,54 @@ function num(value: unknown): number | undefined {
 export function readUsage(raw: unknown): TokenUsage | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const u = raw as Record<string, unknown>;
-  const prompt = num(u.prompt_tokens) ?? num(u.input_tokens) ?? num(u.promptTokenCount);
+
+  // Anthropic Messages API separates uncached `input_tokens`, `cache_creation_input_tokens`, and `cache_read_input_tokens`.
+  const hasAnthropicInputFields =
+    num(u.input_tokens) !== undefined ||
+    num(u.cache_read_input_tokens) !== undefined ||
+    num(u.cache_creation_input_tokens) !== undefined;
+  if (hasAnthropicInputFields && num(u.prompt_tokens) === undefined && num(u.promptTokenCount) === undefined) {
+    const cached = Math.max(0, Math.round(num(u.cache_read_input_tokens) ?? 0));
+    const uncached = Math.max(
+      0,
+      Math.round((num(u.input_tokens) ?? 0) + (num(u.cache_creation_input_tokens) ?? 0)),
+    );
+    const promptTokens = uncached + cached;
+    const completionTokens = Math.max(0, Math.round(num(u.output_tokens) ?? 0));
+    return {
+      promptTokens,
+      ...(cached > 0 ? { cachedPromptTokens: cached } : {}),
+      completionTokens,
+      totalTokens: num(u.total_tokens) ?? promptTokens + completionTokens,
+    };
+  }
+
+  const prompt = num(u.prompt_tokens) ?? num(u.promptTokenCount);
   const completion = num(u.completion_tokens) ?? num(u.output_tokens) ?? num(u.candidatesTokenCount);
   if (prompt === undefined && completion === undefined) return undefined;
-  const promptTokens = prompt ?? 0;
-  const completionTokens = completion ?? 0;
+
+  const promptTokens = Math.max(0, Math.round(prompt ?? 0));
+  const completionTokens = Math.max(0, Math.round(completion ?? 0));
+
+  const details =
+    u.prompt_tokens_details && typeof u.prompt_tokens_details === 'object'
+      ? (u.prompt_tokens_details as Record<string, unknown>)
+      : u.input_tokens_details && typeof u.input_tokens_details === 'object'
+        ? (u.input_tokens_details as Record<string, unknown>)
+        : undefined;
+  const rawCached =
+    num(details?.cached_tokens) ??
+    num(u.prompt_cache_hit_tokens) ??
+    num(u.cached_tokens) ??
+    num(u.cachedContentTokenCount);
+  const cached =
+    rawCached !== undefined && rawCached > 0
+      ? Math.min(promptTokens, Math.max(0, Math.round(rawCached)))
+      : 0;
+
   return {
     promptTokens,
+    ...(cached > 0 ? { cachedPromptTokens: cached } : {}),
     completionTokens,
     totalTokens: num(u.total_tokens) ?? num(u.totalTokenCount) ?? promptTokens + completionTokens,
   };
@@ -180,6 +226,9 @@ const openai: ProtocolAdapter = {
       })),
       stream: options.stream,
     };
+    if (options.stream && !options.omitStreamUsage && body.stream_options === undefined) {
+      body.stream_options = { include_usage: true };
+    }
     if (!options.omitSamplingParams) {
       if (options.temperature !== undefined && body.temperature === undefined) {
         body.temperature = options.temperature;
@@ -270,7 +319,21 @@ const anthropic: ProtocolAdapter = {
           ? data.usage
           : undefined;
     if (usage) {
-      event.usage = { promptTokens: num(usage.input_tokens), completionTokens: num(usage.output_tokens) };
+      const hasInput =
+        num(usage.input_tokens) !== undefined ||
+        num(usage.cache_read_input_tokens) !== undefined ||
+        num(usage.cache_creation_input_tokens) !== undefined;
+      const cached = Math.max(0, Math.round(num(usage.cache_read_input_tokens) ?? 0));
+      const uncached = Math.max(
+        0,
+        Math.round((num(usage.input_tokens) ?? 0) + (num(usage.cache_creation_input_tokens) ?? 0)),
+      );
+      const out = num(usage.output_tokens);
+      event.usage = {
+        ...(hasInput ? { promptTokens: uncached + cached } : {}),
+        ...(hasInput && cached > 0 ? { cachedPromptTokens: cached } : {}),
+        ...(out !== undefined ? { completionTokens: Math.max(0, Math.round(out)) } : {}),
+      };
     }
     if (data.type === 'message_stop') event.done = true;
     return event;
@@ -356,12 +419,38 @@ export function mergeTokenUsage(
   prev: TokenUsage | undefined,
   next: Partial<TokenUsage> | undefined,
 ): TokenUsage | undefined {
-  if (!next || (next.promptTokens === undefined && next.completionTokens === undefined && next.totalTokens === undefined)) {
+  if (
+    !next ||
+    (next.promptTokens === undefined &&
+      next.cachedPromptTokens === undefined &&
+      next.completionTokens === undefined &&
+      next.totalTokens === undefined)
+  ) {
     return prev;
   }
-  const promptTokens = next.promptTokens || prev?.promptTokens || 0;
-  const completionTokens = next.completionTokens || prev?.completionTokens || 0;
-  return { promptTokens, completionTokens, totalTokens: next.totalTokens || promptTokens + completionTokens };
+  const promptTokens =
+    next.promptTokens !== undefined && next.promptTokens > 0
+      ? next.promptTokens
+      : (prev?.promptTokens ?? next.promptTokens ?? 0);
+  const rawCached =
+    next.cachedPromptTokens !== undefined && next.cachedPromptTokens > 0
+      ? next.cachedPromptTokens
+      : (prev?.cachedPromptTokens ?? next.cachedPromptTokens ?? 0);
+  const cachedPromptTokens = Math.min(promptTokens, Math.max(0, rawCached));
+  const completionTokens =
+    next.completionTokens !== undefined && next.completionTokens > 0
+      ? next.completionTokens
+      : (prev?.completionTokens ?? next.completionTokens ?? 0);
+  const totalTokens =
+    next.totalTokens !== undefined && next.totalTokens >= promptTokens + completionTokens
+      ? next.totalTokens
+      : promptTokens + completionTokens;
+  return {
+    promptTokens,
+    ...(cachedPromptTokens > 0 ? { cachedPromptTokens } : {}),
+    completionTokens,
+    totalTokens,
+  };
 }
 
 export function parseSseChunk(adapter: ProtocolAdapter, buffer: string): SseParseResult {

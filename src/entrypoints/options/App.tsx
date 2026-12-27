@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import FeatureSettingsPanels from '@/entrypoints/options/FeatureSettingsPanels';
 import { ChoiceGrid, SectionCard } from '@/entrypoints/options/OptionPrimitives';
 import ProviderSettingsCard from '@/entrypoints/options/ProviderSettingsCard';
+import UsageAnalyticsCard from '@/entrypoints/options/UsageAnalyticsCard';
 import { getUiLocale, t } from '@/lib/i18n';
 import { sendToBackground } from '@/lib/messaging';
 import {
@@ -22,7 +23,10 @@ import {
   resolveLlmProfile,
   resolveVisionProfile,
 } from '@/lib/translation/engine';
-import { formatUsageSummary } from '@/lib/translation/usage';
+import {
+  GLOBAL_USAGE_STORAGE_KEY,
+  normalizeStoredUsage,
+} from '@/lib/translation/usage';
 import type {
   DisplayMode,
   HoverTriggerKey,
@@ -94,11 +98,21 @@ export default function App() {
         .catch(() => {});
     });
 
+    const onUsageStorageChanged = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string,
+    ) => {
+      if (!active || areaName !== 'local' || !changes[GLOBAL_USAGE_STORAGE_KEY]) return;
+      setUsage(normalizeStoredUsage(changes[GLOBAL_USAGE_STORAGE_KEY].newValue));
+    };
+    chrome.storage.onChanged.addListener(onUsageStorageChanged);
+
     readBoundToggleShortcut().then(setActualShortcut);
 
     return () => {
       active = false;
       unsub();
+      chrome.storage.onChanged.removeListener(onUsageStorageChanged);
       if (pendingSettingsRef.current) {
         void flushPersist(pendingSettingsRef.current);
       }
@@ -508,8 +522,8 @@ export default function App() {
                   </div>
                   <div className="text-[11px] text-slate-500">
                     {isZh
-                      ? '悬停网页大图或论文插图时右上角出现「读图」入口，支持图解摘要与图内英文标签翻译；PDF 阅读器内置「框选读图」'
-                      : 'Show an Explain badge on large webpage figures for structured summary & in-figure label translation; also available in the PDF viewer'}
+                      ? '悬停网页大图或论文插图时自动浮现「读图」入口（智能避让关闭按钮与悬浮控件），支持图解摘要与图内英文标签翻译；PDF 阅读器内置「框选读图」'
+                      : 'Show an Explain badge on large webpage figures (auto-avoiding close buttons & overlaid controls) for structured summary & in-figure label translation'}
                   </div>
                 </div>
                 <input
@@ -572,6 +586,20 @@ export default function App() {
           persistDebounced={persistDebounced}
         />
 
+        <UsageAnalyticsCard
+          usage={usage}
+          onRefresh={() => {
+            sendToBackground({ type: 'GET_GLOBAL_USAGE' })
+              .then((u) => setUsage(u))
+              .catch(() => {});
+          }}
+          onReset={() => {
+            sendToBackground({ type: 'RESET_GLOBAL_USAGE' })
+              .then((u) => setUsage(u))
+              .catch(() => {});
+          }}
+        />
+
         <section className="rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -609,27 +637,6 @@ export default function App() {
               </span>
             </div>
           </div>
-
-          {usage && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-              <span>
-                {isZh
-                  ? `本地累计用量：${formatUsageSummary(usage)} · ${usage.requests} 次请求 · 缓存命中 ${usage.cacheHits} 段`
-                  : `Local usage: ${formatUsageSummary(usage)} · ${usage.requests} requests · ${usage.cacheHits} cache hits`}
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  sendToBackground({ type: 'RESET_GLOBAL_USAGE' })
-                    .then((u) => setUsage(u))
-                    .catch(() => {})
-                }
-                className="cursor-pointer text-slate-400 hover:text-red-600"
-              >
-                {isZh ? '清零' : 'Reset'}
-              </button>
-            </div>
-          )}
         </section>
       </div>
     </div>

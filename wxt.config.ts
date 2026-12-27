@@ -28,6 +28,7 @@ export default defineConfig({
       description: '__MSG_extDescription__',
       homepage_url: 'https://github.com/duanqy1995/juxta',
       permissions: isFirefox ? ['storage', 'activeTab'] : ['storage', 'activeTab', 'offscreen'],
+      ...(isFirefox ? {} : { optional_permissions: ['tabCapture'] }),
       host_permissions: isFirefox
         ? ['https://*/*', 'http://*/*']
         : ['https://*/*', 'http://*/*', 'file://*/*.pdf', 'file://*/*.PDF'],

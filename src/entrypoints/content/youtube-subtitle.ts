@@ -9,6 +9,7 @@ import {
   matchesSubtitleTargetLang,
   parseYouTubeVideoId,
 } from '@/lib/subtitles/platforms';
+import { t } from '@/lib/i18n';
 import { parseYouTubeTimedtext } from '@/lib/subtitles/segmenter';
 import type { UserSettings } from '@/types';
 
@@ -71,9 +72,12 @@ export function createYouTubeSubtitleController(
 ): YouTubeSubtitleController | null {
   if (!isYouTubeHost()) return null;
 
+  let noCaptionTimer: number | null = null;
+
   const engine = createVideoSubtitleEngine(
     {
       platformId: 'yt',
+      allowLiveAsr: true,
       overlayHostId: OVERLAY_HOST_ID,
       sidebarHostId: SIDEBAR_HOST_ID,
       // Keep `#juxta-yt-overlay-root` `open` (zero profile/key metadata inside) for YouTube benchmark runner.
@@ -104,6 +108,13 @@ export function createYouTubeSubtitleController(
           '.ytp-subtitles-button[aria-pressed="false"]',
         ) as HTMLButtonElement | null;
         ccBtn?.click();
+        if (noCaptionTimer !== null) window.clearTimeout(noCaptionTimer);
+        noCaptionTimer = window.setTimeout(() => {
+          noCaptionTimer = null;
+          if (!engine.hasCues() && engine.isSubtitleEnabled()) {
+            engine.setNoCaptionHint(t('asr.noCaptionHint'));
+          }
+        }, 3200);
       },
       onRequestSourceTrackSwitch(excludeLangPrefix) {
         window.postMessage(
@@ -197,7 +208,9 @@ export function createYouTubeSubtitleController(
   const bootstrapDom = () => {
     syncPlayerObserver();
     const vid = getCurrentPageVideoId();
-    if (vid !== engine.getVideoId()) {
+    // Never wipe a dynamically resolved embed videoId (e.g. `/embed/?enablejsapi=1`) when the URL
+    // itself carries no static videoId!
+    if (vid && vid !== engine.getVideoId()) {
       engine.resetVideo(vid, getPageVideoTitle());
     }
   };
@@ -207,7 +220,12 @@ export function createYouTubeSubtitleController(
   return {
     updateSettings: (next) => engine.updateSettings(next),
     toggleSidebar: () => engine.toggleSidebar(),
+    toggleLiveAsr: () => engine.toggleLiveAsr(),
+    getLiveAsrStatus: () => engine.getLiveAsrStatus(),
+    ingestExternalAsrCue: (cue) => engine.ingestExternalAsrCue(cue),
+    setTabAsrActive: (active, error) => engine.setTabAsrActive(active, error),
     destroy() {
+      if (noCaptionTimer !== null) window.clearTimeout(noCaptionTimer);
       window.removeEventListener('message', handleWindowMessage);
       playerClassObserver?.disconnect();
       window.clearInterval(domWatchTimer);

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import AsrSettingsPanel from '@/entrypoints/options/AsrSettingsPanel';
 import { SectionCard, ToggleCard } from '@/entrypoints/options/OptionPrimitives';
 import ReadingHooksPanel from '@/entrypoints/options/ReadingHooksPanel';
 import { getUiLocale, t } from '@/lib/i18n';
-import { TARGET_LANGUAGES } from '@/lib/settings/defaults';
 import { parseGlossaryLines } from '@/lib/translation/glossary';
-import type { SitePolicy, TargetLanguage, UserSettings } from '@/types';
+import type { SitePolicy, UserSettings } from '@/types';
 
 interface Props {
   settings: UserSettings;
@@ -40,7 +40,6 @@ export default function FeatureSettingsPanels({ settings, persist, persistDeboun
 
   const glossaryDirty = glossaryText.trim() !== savedGlossaryText.trim();
   const subtitle = settings.subtitle;
-  const input = settings.inputTranslate;
   const policyEntries = Object.entries(settings.sitePolicies).sort(([a], [b]) => a.localeCompare(b));
 
   const saveGlossary = async () => {
@@ -120,68 +119,16 @@ export default function FeatureSettingsPanels({ settings, persist, persistDeboun
             />
           </div>
         </div>
+
+        <AsrSettingsPanel
+          settings={settings}
+          persist={persist}
+          persistDebounced={persistDebounced}
+        />
       </SectionCard>
 
       <SectionCard
-        title={isZh ? '6. 输入框翻译' : '6. Input-Box Translation'}
-        description={
-          isZh
-            ? '在网页输入框中按 Option/Alt + T 将草稿原地译为目标语言（可选开启连按三下空格触发），支持一键撤销。'
-            : 'Press Option/Alt + T in any input field to translate your draft in place (optional triple-Space trigger) with 1-click undo.'
-        }
-      >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <ToggleCard
-            label={isZh ? '启用输入框翻译' : 'Enable input-box translation'}
-            hint={isZh ? '默认仅通过 Option/Alt + T 触发' : 'Triggered via Option/Alt + T'}
-            checked={input.enabled}
-            onChange={(v) =>
-              void persist({ ...settings, inputTranslate: { ...input, enabled: v } })
-            }
-          />
-          <div className="rounded-xl border border-slate-200 px-3.5 py-2.5">
-            <span className={labelClass}>{isZh ? '翻译成' : 'Target language'}</span>
-            <select
-              value={input.targetLang}
-              className="w-full cursor-pointer rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
-              onChange={(e) =>
-                void persist({
-                  ...settings,
-                  inputTranslate: { ...input, targetLang: e.target.value as TargetLanguage },
-                })
-              }
-            >
-              {TARGET_LANGUAGES.map((lang) => (
-                <option key={lang.value} value={lang.value}>
-                  {lang.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          {input.enabled && (
-            <div className="sm:col-span-2">
-              <ToggleCard
-                label={isZh ? '连按三下空格触发' : 'Trigger by triple Space'}
-                hint={
-                  isZh
-                    ? '连续快速按三下空格即可原地翻译；关闭可避免在文档或编辑器中误触'
-                    : 'Press Space three times quickly to translate; leave off to avoid accidental triggers in editors'
-                }
-                checked={input.triggerByTripleSpace}
-                onChange={(v) =>
-                  void persist({
-                    ...settings,
-                    inputTranslate: { ...input, triggerByTripleSpace: v },
-                  })
-                }
-              />
-            </div>
-          )}
-        </div>
-      </SectionCard>
-
-      <SectionCard
-        title={isZh ? '7. 自定义术语表' : '7. Custom Glossary'}
+        title={isZh ? '6. 自定义术语表' : '6. Custom Glossary'}
         description={
           isZh
             ? '大模型翻译网页、字幕与 PDF 时强制遵循术语表（每行一条：source => target，# 开头为注释）。'
@@ -225,7 +172,7 @@ export default function FeatureSettingsPanels({ settings, persist, persistDeboun
       </SectionCard>
 
       <SectionCard
-        title={isZh ? '8. 按网站策略' : '8. Per-Site Rules'}
+        title={isZh ? '7. 按网站策略' : '7. Per-Site Rules'}
         description={
           isZh
             ? '可在工具栏弹窗中对任意网站设置「总是翻译」或「永不翻译」，在此集中管理。'

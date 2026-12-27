@@ -4,7 +4,9 @@
  * changing a profile's Base URL to another origin refuses to attach the previous origin's key.
  */
 import { endpointOrigin } from '@/lib/llm/transport';
-import type { ProviderProfile, UserSettings } from '@/types';
+import type { AsrSettings, ProviderProfile, UserSettings } from '@/types';
+
+export const ASR_SECRET_ID = '__asr__';
 
 const DB_NAME = 'juxta-secrets-v1';
 const STORE = 'kv';
@@ -105,10 +107,14 @@ export async function saveSecrets(secrets: SecretMap): Promise<void> {
  * - New plaintext `profile.apiKey` binds to `endpointOrigin(profile.baseUrl)`.
  * - Existing stored key is retained ONLY if `hasApiKey` is still true AND its `origin` still matches.
  */
-export function bindSecrets(profiles: ProviderProfile[], existing: SecretMap = {}): SecretMap {
+export function bindSecrets(
+  profiles: ProviderProfile[],
+  existing: SecretMap = {},
+  asr?: AsrSettings,
+): SecretMap {
   const out: SecretMap = {};
   for (const profile of profiles) {
-    if (!isSafeId(profile.id)) continue;
+    if (!isSafeId(profile.id) || profile.id === ASR_SECRET_ID) continue;
     const origin = endpointOrigin(profile.baseUrl);
     if (!origin) continue;
     const inlineKey = profile.apiKey.trim();
@@ -120,6 +126,21 @@ export function bindSecrets(profiles: ProviderProfile[], existing: SecretMap = {
     if (prev && profile.hasApiKey && prev.origin === origin) {
       out[profile.id] = prev;
     }
+  }
+  if (asr) {
+    const asrOrigin = endpointOrigin(asr.baseUrl);
+    const inlineAsrKey = asr.apiKey.trim();
+    if (asrOrigin && inlineAsrKey) {
+      out[ASR_SECRET_ID] = { key: inlineAsrKey, origin: asrOrigin };
+    } else if (asrOrigin && asr.hasApiKey) {
+      const prevAsr = getOwnSecret(existing, ASR_SECRET_ID);
+      if (prevAsr && prevAsr.origin === asrOrigin) {
+        out[ASR_SECRET_ID] = prevAsr;
+      }
+    }
+  } else {
+    const prevAsr = getOwnSecret(existing, ASR_SECRET_ID);
+    if (prevAsr) out[ASR_SECRET_ID] = prevAsr;
   }
   return out;
 }
@@ -155,7 +176,24 @@ export function hydrateProfiles(profiles: ProviderProfile[], secrets: SecretMap)
 }
 
 export function hydrateSettings(settings: UserSettings, secrets: SecretMap): UserSettings {
-  return { ...settings, profiles: hydrateProfiles(settings.profiles, secrets) };
+  const asrOrigin = endpointOrigin(settings.asr.baseUrl);
+  const inlineAsr = settings.asr.apiKey.trim();
+  const storedAsr = getOwnSecret(secrets, ASR_SECRET_ID);
+  const asrKey =
+    inlineAsr && asrOrigin
+      ? inlineAsr
+      : storedAsr && asrOrigin && storedAsr.origin === asrOrigin
+        ? storedAsr.key
+        : '';
+  return {
+    ...settings,
+    profiles: hydrateProfiles(settings.profiles, secrets),
+    asr: {
+      ...settings.asr,
+      apiKey: asrKey,
+      hasApiKey: asrKey ? true : undefined,
+    },
+  };
 }
 
 /**

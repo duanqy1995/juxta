@@ -77,6 +77,17 @@ function getTypographySource(el: HTMLElement): HTMLElement {
   return cur;
 }
 
+function isCompactHorizontalRowItem(el: HTMLElement): boolean {
+  const parent = el.parentElement;
+  if (!parent) return false;
+  const parentStyle = window.getComputedStyle(parent);
+  const d = parentStyle.display;
+  if (d !== 'flex' && d !== 'inline-flex') return false;
+  if (parentStyle.flexDirection.startsWith('column')) return false;
+  const parentHeight = parent.getBoundingClientRect().height;
+  return parentHeight > 0 && parentHeight <= 38;
+}
+
 function ensureTransElement(
   block: RenderableBlock,
   targetLang: TargetLanguage,
@@ -123,9 +134,13 @@ function ensureTransElement(
   span.setAttribute('translate', 'no');
   span.setAttribute('lang', targetLang);
   const hostWidth = block.element.getBoundingClientRect().width;
-  const isNarrowCell = hostWidth > 0 && hostWidth < 220;
+  const compactRowItem = isCompactHorizontalRowItem(block.element);
+  const isNarrowCell = hostWidth > 0 && hostWidth < 220 && !compactRowItem;
   if (isShortInlineText(block) && !isNarrowCell) {
     span.setAttribute('data-jx-inline', '1');
+    if (compactRowItem) {
+      block.element.setAttribute('data-jx-compact-row', '1');
+    }
   }
 
   block.element.appendChild(span);
@@ -149,18 +164,26 @@ export function mountBlockLoading(
 }
 
 function syncHostOverflowGuard(host: HTMLElement, transEl: HTMLElement): void {
-  if (host.getAttribute('data-jx-expand') === '1') return;
-  const computed = window.getComputedStyle(host);
-  if (computed.position === 'absolute' || computed.position === 'fixed') return;
-  const hostRect = host.getBoundingClientRect();
-  const transRect = transEl.getBoundingClientRect();
-  if (hostRect.height <= 0 || transRect.height <= 0) return;
-  const overflowsBottom = transRect.bottom > hostRect.bottom + 2;
-  const clippedScroll =
-    (computed.overflowY === 'hidden' || computed.overflow === 'hidden') &&
-    host.scrollHeight > host.clientHeight + 2;
-  if (overflowsBottom || clippedScroll) {
-    host.setAttribute('data-jx-expand', '1');
+  const checkNode = (node: HTMLElement, allowIfHasSvg: boolean) => {
+    if (node.getAttribute('data-jx-expand') === '1') return;
+    const computed = window.getComputedStyle(node);
+    if (computed.position === 'absolute' || computed.position === 'fixed') return;
+    if (!allowIfHasSvg && node.querySelector(':scope > svg, :scope > div > svg')) return;
+    const rect = node.getBoundingClientRect();
+    const transRect = transEl.getBoundingClientRect();
+    if (rect.height <= 0 || transRect.height <= 0) return;
+    const overflowsBottom = transRect.bottom > rect.bottom + 2;
+    const clippedScroll =
+      (computed.overflowY === 'hidden' || computed.overflow === 'hidden') &&
+      node.scrollHeight > node.clientHeight + 2;
+    if (overflowsBottom || clippedScroll) {
+      node.setAttribute('data-jx-expand', '1');
+    }
+  };
+
+  checkNode(host, true);
+  if (host.parentElement && host.parentElement.getBoundingClientRect().height <= 44) {
+    checkNode(host.parentElement, false);
   }
 }
 
@@ -235,7 +258,14 @@ export function cleanupBlockDom(block: RenderableBlock, unwrap = true): void {
   block.element.removeAttribute('data-jx-grid');
   block.element.removeAttribute('data-jx-clamped');
   block.element.removeAttribute('data-jx-expand');
+  block.element.removeAttribute('data-jx-compact-row');
   block.element.removeAttribute('data-jx-inherit-typo');
+  if (
+    block.element.parentElement?.getAttribute('data-jx-expand') === '1' &&
+    !block.element.parentElement.querySelector('[data-jx-host="1"]')
+  ) {
+    block.element.parentElement.removeAttribute('data-jx-expand');
+  }
   block.element.style.removeProperty('--jx-orig-font-size');
   block.element.style.removeProperty('--jx-orig-font-weight');
   block.element.style.removeProperty('--jx-orig-line-height');

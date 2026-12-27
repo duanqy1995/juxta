@@ -63,14 +63,19 @@ export type BackgroundRequest =
   | { type: 'GET_TOGGLE_SHORTCUT' }
   | { type: 'PATCH_SETTINGS'; patch: PageSettingsPatch }
   | { type: 'CAPTURE_VISIBLE_IMAGE_RECT'; rect: ImageCaptureRect }
+  | { type: 'TRANSCRIBE_AUDIO_CHUNK'; wavBase64: string; promptHint?: string }
   | { type: 'VIDEO_CACHE_GET'; key: string }
   | { type: 'VIDEO_CACHE_PUT'; key: string; entry: CachedVideoSubtitle }
+  | { type: 'START_TAB_CAPTURE_ASR'; tabId: number; streamId: string }
+  | { type: 'STOP_TAB_CAPTURE_ASR'; tabId?: number }
+  | { type: 'GET_TAB_CAPTURE_ASR_STATUS'; tabId: number }
   | { type: 'GET_GLOBAL_USAGE' }
   | { type: 'RESET_GLOBAL_USAGE' }
   | { type: 'CLEAR_TRANSLATION_CACHE' }
   | { type: 'LOAD_FULL_SETTINGS' }
   | { type: 'SAVE_FULL_SETTINGS'; settings: UserSettings }
   | { type: 'TEST_CONNECTION'; profile: ProviderProfile }
+  | { type: 'TEST_ASR_CONNECTION'; settings: UserSettings }
   | { type: 'FETCH_MODELS'; profile: ProviderProfile };
 
 export interface BackgroundResponses {
@@ -81,14 +86,21 @@ export interface BackgroundResponses {
   CAPTURE_VISIBLE_IMAGE_RECT:
     | { ok: true; dataUrl: string }
     | { ok: false; error?: string; needsActiveTab?: boolean };
+  TRANSCRIBE_AUDIO_CHUNK:
+    | { ok: true; text: string; label: string }
+    | { ok: false; error: string; errorCode?: 'NO_ASR_PROVIDER' };
   VIDEO_CACHE_GET: CachedVideoSubtitle | null;
   VIDEO_CACHE_PUT: { ok: boolean };
+  START_TAB_CAPTURE_ASR: { ok: boolean; error?: string };
+  STOP_TAB_CAPTURE_ASR: { ok: boolean };
+  GET_TAB_CAPTURE_ASR_STATUS: { active: boolean };
   GET_GLOBAL_USAGE: UsageMetrics;
   RESET_GLOBAL_USAGE: UsageMetrics;
   CLEAR_TRANSLATION_CACHE: { ok: boolean };
   LOAD_FULL_SETTINGS: UserSettings;
   SAVE_FULL_SETTINGS: { ok: boolean };
   TEST_CONNECTION: TestConnectionResult;
+  TEST_ASR_CONNECTION: TestConnectionResult;
   FETCH_MODELS: FetchModelsResult;
 }
 
@@ -96,12 +108,16 @@ export const EXTENSION_PAGE_REQUESTS: ReadonlySet<BackgroundRequest['type']> = n
   'GET_GLOBAL_USAGE',
   'RESET_GLOBAL_USAGE',
   'CLEAR_TRANSLATION_CACHE',
+  'START_TAB_CAPTURE_ASR',
+  'STOP_TAB_CAPTURE_ASR',
+  'GET_TAB_CAPTURE_ASR_STATUS',
 ]);
 
 export const OPTIONS_ONLY_REQUESTS: ReadonlySet<BackgroundRequest['type']> = new Set([
   'LOAD_FULL_SETTINGS',
   'SAVE_FULL_SETTINGS',
   'TEST_CONNECTION',
+  'TEST_ASR_CONNECTION',
   'FETCH_MODELS',
 ]);
 
@@ -116,7 +132,11 @@ export type TabMessage =
   | { type: 'TOGGLE_TRANSLATE' }
   | { type: 'SET_DISPLAY_MODE'; mode: DisplayMode }
   | { type: 'RETRANSLATE_PAGE' }
-  | { type: 'SETTINGS_CHANGED'; settings: UserSettings };
+  | { type: 'SETTINGS_CHANGED'; settings: UserSettings }
+  | { type: 'TOGGLE_PAGE_VIDEO_ASR' }
+  | { type: 'GET_PAGE_VIDEO_ASR_STATUS' }
+  | { type: 'INGEST_TAB_ASR_CUE'; text: string; startMs: number; endMs: number; label?: string }
+  | { type: 'TAB_ASR_STATE_CHANGED'; active: boolean; error?: string };
 
 export type PageStatusResponse = PageTranslationState | null;
 

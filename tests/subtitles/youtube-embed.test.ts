@@ -2,9 +2,20 @@ import { describe, expect, it } from 'vitest';
 
 import { createDefaultSettings } from '@/lib/settings/defaults';
 import { applySitePolicyToSettings } from '@/lib/settings/storage';
-import { createEmbedOptInGuard } from '@/lib/subtitles/platforms';
+import { createEmbedOptInGuard, parseYouTubeVideoId } from '@/lib/subtitles/platforms';
 
 describe('youtube-embed opt-in guard', () => {
+  it('parses video ID from Google Search #sv pathless embed_config and /live/ URLs', () => {
+    expect(
+      parseYouTubeVideoId(
+        'https://www.youtube.com/embed/?enablejsapi=1&hl=zh-CN&embed_config=%7B%22video_id%22%3A%22QG1Y9RHkHbI%22%7D',
+      ),
+    ).toBe('QG1Y9RHkHbI');
+    expect(parseYouTubeVideoId('https://www.youtube.com/live/dQw4w9WgXcQ?feature=share')).toBe(
+      'dQw4w9WgXcQ',
+    );
+    expect(parseYouTubeVideoId('https://www.youtube.com/embed/?enablejsapi=1')).toBeNull();
+  });
   it('keeps third-party embed subtitles disabled on initial load and SETTINGS_CHANGED until explicit opt-in', () => {
     const guard = createEmbedOptInGuard();
     const globalEnabled = createDefaultSettings();

@@ -1,6 +1,7 @@
 import { UI_FONT_STACK, mountShadowHost } from '@/entrypoints/content/shadow-ui';
 import { createSubtitleSidebar } from '@/entrypoints/content/subtitle-sidebar';
 import subtitleStyles from '@/entrypoints/content/subtitle-overlay.css?inline';
+import { createElementAudioCapturer } from '@/lib/asr/element-capturer';
 import { AbortedError } from '@/lib/http';
 import { getUiLocale, t } from '@/lib/i18n';
 import { sendToBackground } from '@/lib/messaging';
@@ -24,11 +25,25 @@ import type { SubtitleSettings, UsageMetrics, UserSettings } from '@/types';
 export interface VideoSubtitleController {
   updateSettings(settings: UserSettings): void;
   toggleSidebar(): void;
+  toggleLiveAsr?: () => Promise<{
+    ok: boolean;
+    active: boolean;
+    reason?: 'no-video' | 'cross-origin' | 'unsupported';
+  }>;
+  getLiveAsrStatus?: () => { hasVideo: boolean; active: boolean; mode?: 'element' | 'tab' };
+  ingestExternalAsrCue?: (cue: {
+    text: string;
+    startMs: number;
+    endMs: number;
+    label?: string;
+  }) => void;
+  setTabAsrActive?: (active: boolean, error?: string) => void;
   destroy(): void;
 }
 
 export interface VideoSubtitleAdapter {
-  platformId: 'yt' | 'nf';
+  platformId: 'yt' | 'nf' | 'html5';
+  allowLiveAsr?: boolean;
   overlayHostId: string;
   sidebarHostId: string;
   shadowMode: 'open' | 'closed';
@@ -100,8 +115,15 @@ export function createVideoSubtitleEngine(
   let overlayBox: HTMLDivElement | null = null;
   let overlayTransEl: HTMLDivElement | null = null;
   let overlayOrigEl: HTMLDivElement | null = null;
+  let overlayActionBtn: HTMLButtonElement | null = null;
   let overlayToggleBtn: HTMLButtonElement | null = null;
+  let overlayAsrBtn: HTMLButtonElement | null = null;
   let lastTrackAcceptAt = 0;
+
+  let tabAsrActive = false;
+  let asrNoticeText = '';
+  let asrNeedsSettings = false;
+  let lastAsrHintText = '';
 
   const streamClient = createStreamClient();
   const batchControllers = new Map<string, AbortController>();
@@ -210,6 +232,7 @@ export function createVideoSubtitleEngine(
     `${adapter.platformId}:${videoId}:${settings.targetLang}:${getCurrentVideoCacheScope()}`;
 
   const schedulePersistVideoCache = () => {
+    if (adapter.platformId === 'html5') return;
     if (!currentVideoId || cues.length === 0 || persistTimer !== null) return;
     const snapVideoId = currentVideoId;
     const snapKey = buildVideoCacheKey(snapVideoId);
@@ -389,16 +412,179 @@ export function createVideoSubtitleEngine(
     overlayOrigEl.style.fontSize = `${Math.max(12, Math.round(settings.subtitle.fontSize * 0.78))}px`;
   };
 
+  const isLiveAsrActive = (): boolean => asrCapturer.isActive() || tabAsrActive;
+
+  const appendLiveAsrCue = (input: {
+    text: string;
+    startMs: number;
+    endMs: number;
+    label?: string;
+  }) => {
+    const cleaned = input.text.replace(/\s+/g, ' ').trim();
+    if (!cleaned) return;
+
+    lastAsrHintText = cleaned;
+    asrNoticeText = '';
+    asrNeedsSettings = false;
+    if (input.label) engineLabel = input.label;
+
+    const nowVideoMs = Math.round((videoEl?.currentTime ?? 0) * 1000);
+    const startMs = Math.max(0, Math.min(Math.round(input.startMs), nowVideoMs));
+    // Keep newly transcribed cue visible for at least ~3.4s past the current playhead so cloud ASR
+    // latency (0.4-1s) never causes the subtitle to expire behind `video.currentTime`!
+    const displayEndMs = Math.max(
+      startMs + 2200,
+      Math.round(input.endMs) + 1200,
+      nowVideoMs + 3400,
+    );
+
+    const prev = cues[cues.length - 1];
+    if (prev && prev.text === cleaned && Math.abs(startMs - prev.startMs) < 2500) {
+      return;
+    }
+    if (prev && prev.endMs > startMs) {
+      prev.endMs = Math.max(prev.startMs + 400, startMs);
+    }
+
+    const newCue: SubtitleCue = {
+      index: cues.length,
+      startMs,
+      endMs: displayEndMs,
+      text: cleaned,
+      status: 'idle',
+    };
+    cues = [...cues, newCue];
+
+    if (settings.subtitle.enabled) {
+      scheduler.setTrack(cues, currentVideoTitle, newCue.index);
+    }
+    activeCueIndex = newCue.index;
+    sidebar.renderList();
+    sidebar.highlightActiveRow(newCue.index - 1, newCue.index);
+    renderOverlayCue();
+  };
+
+  const asrCapturer = createElementAudioCapturer({
+    isBlocked: () => isAdActive,
+    onChunk(chunk) {
+      if (!asrCapturer.isActive()) return;
+      sendToBackground({
+        type: 'TRANSCRIBE_AUDIO_CHUNK',
+        wavBase64: chunk.wavBase64,
+        promptHint: lastAsrHintText || undefined,
+      })
+        .then((res) => {
+          if (!asrCapturer.isActive()) return;
+          if (!res.ok) {
+            if (res.errorCode === 'NO_ASR_PROVIDER') {
+              asrCapturer.stop();
+              asrNoticeText = res.error;
+              asrNeedsSettings = true;
+              renderOverlayCue();
+              return;
+            }
+            asrNoticeText = res.error;
+            asrNeedsSettings = false;
+            renderOverlayCue();
+            return;
+          }
+          if (res.text) {
+            appendLiveAsrCue({
+              text: res.text,
+              startMs: chunk.startMs,
+              endMs: chunk.endMs,
+              label: res.label,
+            });
+          }
+        })
+        .catch(() => {});
+    },
+    onStop() {
+      renderOverlayCue();
+    },
+  });
+
+  const toggleLiveAsr = async (): Promise<{
+    ok: boolean;
+    active: boolean;
+    reason?: 'no-video' | 'cross-origin' | 'unsupported';
+  }> => {
+    if (isLiveAsrActive()) {
+      asrCapturer.stop();
+      tabAsrActive = false;
+      asrNoticeText = '';
+      asrNeedsSettings = false;
+      renderOverlayCue();
+      return { ok: true, active: false };
+    }
+
+    bindVideoElement();
+    ensureMounted();
+    if (!videoEl) {
+      return { ok: false, active: false, reason: 'no-video' };
+    }
+
+    if (!settings.subtitle.enabled) {
+      adapter.onUserToggle?.(true);
+      patchSubtitleSettings({ enabled: true });
+    }
+
+    asrNeedsSettings = false;
+    asrNoticeText = videoEl.paused ? t('asr.pausedHint') : t('asr.listening');
+    renderOverlayCue();
+
+    const started = await asrCapturer.start(videoEl);
+    if (!started.ok) {
+      asrNoticeText =
+        started.reason === 'cross-origin' ? t('asr.crossOriginHint') : '';
+      renderOverlayCue();
+      return {
+        ok: false,
+        active: false,
+        reason: started.reason === 'cross-origin' ? 'cross-origin' : 'unsupported',
+      };
+    }
+
+    renderOverlayCue();
+    return { ok: true, active: true };
+  };
+
   const renderOverlayCue = () => {
     if (overlayToggleBtn) {
       overlayToggleBtn.textContent = formatToggleLabel(settings.subtitle.enabled);
       overlayToggleBtn.classList.toggle('active', settings.subtitle.enabled);
+    }
+    if (overlayAsrBtn) {
+      const live = isLiveAsrActive();
+      overlayAsrBtn.textContent = live ? t('asr.pillActive') : t('asr.pillIdle');
+      overlayAsrBtn.classList.toggle('asr-live', live);
+    }
+    if (overlayActionBtn) {
+      overlayActionBtn.style.display = asrNeedsSettings ? 'inline-flex' : 'none';
     }
     if (!overlayBox || !overlayTransEl || !overlayOrigEl) return;
 
     if (!settings.subtitle.enabled || isAdActive) {
       overlayBox.classList.remove('visible');
       ensureNativeCaptionHideStyle(false);
+      return;
+    }
+
+    // Show ASR status / setup notice while waiting for first transcribed speech sentence
+    if (
+      (activeCueIndex < 0 || activeCueIndex >= cues.length) &&
+      (asrNoticeText || (isLiveAsrActive() && cues.length === 0))
+    ) {
+      const msgText =
+        asrNoticeText || (videoEl?.paused ? t('asr.pausedHint') : t('asr.listening'));
+      overlayTransEl.textContent = '';
+      overlayTransEl.style.display = 'none';
+      overlayOrigEl.textContent = msgText;
+      overlayOrigEl.style.display = 'block';
+      if (overlayActionBtn) {
+        overlayActionBtn.style.display = asrNeedsSettings ? 'inline-flex' : 'none';
+      }
+      overlayBox.classList.add('visible');
       return;
     }
 
@@ -576,6 +762,18 @@ export function createVideoSubtitleEngine(
       renderOverlayCue();
     });
 
+    if (adapter.allowLiveAsr) {
+      overlayAsrBtn = document.createElement('button');
+      overlayAsrBtn.type = 'button';
+      overlayAsrBtn.className = 'jx-yt-pill-btn';
+      overlayAsrBtn.title = t('asr.pillTitle');
+      overlayAsrBtn.textContent = isLiveAsrActive() ? t('asr.pillActive') : t('asr.pillIdle');
+      overlayAsrBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        void toggleLiveAsr();
+      });
+    }
+
     const sidebarBtn = document.createElement('button');
     sidebarBtn.type = 'button';
     sidebarBtn.className = 'jx-yt-pill-btn';
@@ -585,7 +783,11 @@ export function createVideoSubtitleEngine(
       sidebar.toggle();
     });
 
-    toolbarEl.append(overlayToggleBtn, sidebarBtn);
+    if (overlayAsrBtn) {
+      toolbarEl.append(overlayToggleBtn, overlayAsrBtn, sidebarBtn);
+    } else {
+      toolbarEl.append(overlayToggleBtn, sidebarBtn);
+    }
 
     overlayBox = document.createElement('div');
     overlayBox.className = 'jx-yt-sub-box';
@@ -594,7 +796,17 @@ export function createVideoSubtitleEngine(
     overlayTransEl.className = 'jx-yt-trans';
     overlayOrigEl = document.createElement('div');
     overlayOrigEl.className = 'jx-yt-orig';
-    overlayBox.append(overlayTransEl, overlayOrigEl);
+    overlayActionBtn = document.createElement('button');
+    overlayActionBtn.type = 'button';
+    overlayActionBtn.className = 'jx-yt-status-link';
+    overlayActionBtn.textContent = t('selection.openSettings');
+    overlayActionBtn.style.display = 'none';
+    overlayActionBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+    overlayActionBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sendToBackground({ type: 'OPEN_OPTIONS' }).catch(() => {});
+    });
+    overlayBox.append(overlayTransEl, overlayOrigEl, overlayActionBtn);
     attachDragBehavior(overlayBox);
 
     mounted.shadow.append(toolbarEl, overlayBox);
@@ -611,12 +823,18 @@ export function createVideoSubtitleEngine(
     overlayBox = null;
     overlayTransEl = null;
     overlayOrigEl = null;
+    overlayActionBtn = null;
     overlayToggleBtn = null;
+    overlayAsrBtn = null;
     sidebar.close();
     ensureNativeCaptionHideStyle(false);
   };
 
   const resetVideo = (newVideoId: string, newTitle = '') => {
+    asrCapturer.stop();
+    asrNoticeText = '';
+    asrNeedsSettings = false;
+    lastAsrHintText = '';
     scheduler.cancelAll();
     clearLiveFallback();
     liveTranslationMemo.clear();
@@ -874,8 +1092,49 @@ export function createVideoSubtitleEngine(
     },
 
     toggleSidebar: () => sidebar.toggle(),
+    toggleLiveAsr,
+    getLiveAsrStatus: () => ({
+      hasVideo: Boolean(videoEl || adapter.getVideoElement()),
+      active: isLiveAsrActive(),
+      mode: tabAsrActive ? ('tab' as const) : asrCapturer.isActive() ? ('element' as const) : undefined,
+    }),
+    ingestExternalAsrCue(cue: { text: string; startMs: number; endMs: number; label?: string }) {
+      bindVideoElement();
+      ensureMounted();
+      if (!settings.subtitle.enabled) {
+        adapter.onUserToggle?.(true);
+        patchSubtitleSettings({ enabled: true });
+      }
+      appendLiveAsrCue(cue);
+    },
+    setTabAsrActive(active: boolean, error?: string) {
+      bindVideoElement();
+      ensureMounted();
+      tabAsrActive = active;
+      if (active) {
+        if (!settings.subtitle.enabled) {
+          adapter.onUserToggle?.(true);
+          patchSubtitleSettings({ enabled: true });
+        }
+        asrNeedsSettings = false;
+        asrNoticeText = t('asr.listening');
+      } else {
+        asrNoticeText = error || '';
+        asrNeedsSettings = Boolean(error && /设置|Settings|ASR/i.test(error));
+      }
+      renderOverlayCue();
+    },
+    setNoCaptionHint(hint: string) {
+      if (cues.length === 0 && !isLiveAsrActive()) {
+        asrNoticeText = hint;
+        asrNeedsSettings = false;
+        renderOverlayCue();
+      }
+    },
 
     destroy() {
+      asrCapturer.stop();
+      tabAsrActive = false;
       detachDragListeners?.();
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       videoEl?.removeEventListener('timeupdate', handleVideoTimeUpdate);

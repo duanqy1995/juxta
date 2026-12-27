@@ -50,10 +50,6 @@ export default function App() {
     const next: UserSettings = {
       ...settings,
       targetLang: nextLang,
-      inputTranslate: {
-        ...settings.inputTranslate,
-        targetLang: nextLang === 'en' ? 'zh-CN' : 'en',
-      },
     };
     setSettings(next);
     await saveSettings(next);
@@ -243,9 +239,9 @@ export default function App() {
                 </kbd>
               </li>
               <li className="flex items-center justify-between gap-2">
-                <span>{isZh ? '划词弹窗 / 输入框直译' : 'Select text or translate input'}</span>
+                <span>{isZh ? '划词解释 & 语音朗读' : 'Select text to explain or speak'}</span>
                 <kbd className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200">
-                  {isZh ? '划词 · Alt/⌥ + T' : 'Highlight · Alt/⌥ + T'}
+                  {isZh ? '划词即弹' : 'Highlight text'}
                 </kbd>
               </li>
             </ul>

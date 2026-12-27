@@ -28,7 +28,7 @@
 | :--- | :--- | :---: |
 | 🔬 **AI Paper Companion (Unique)** | Subtle inline hooks on `arxiv.org/html/*` to **summarize sections, analyze tables in Markdown, skim outlines, and break down theorems**; hover diagrams or snip PDF figures for **multimodal figure summaries + in-figure label translation**; includes custom rules & a **safe Tampermonkey bridge** | [See Demo](#1-ai-paper-companion-figure-vision--reading-hooks) |
 | 📄 **In-Place Bilingual PDF (100% Free)** | Translate **local `file://` PDFs** and online PDFs side by side with intact formulas & figures, one-click `Figure` explain, reflow view, and Markdown export | [See Demo](#2-in-place-bilingual-pdf-viewer-remote--local-file) |
-| 🌐 **Layout-Safe Webpages + Daily Trio** | Deeply adapted for **X Articles, Substack, LessWrong, GitHub, modern dashboards & CSS Grid cards** with zero layout breakage; draggable/resizable/pinnable selection explain card, `Option/Alt` hover paragraph toggle, and `Option/Alt + T` input translation | [See Demo](#3-webpage-bilingual-reading--everyday-micro-interactions) |
+| 🌐 **Layout-Safe Webpages + Micro-Interactions** | Deeply adapted for **X Articles, Substack, LessWrong, Hugging Face, GitHub, modern dashboards & CSS Grid cards** with zero layout breakage; draggable/resizable/pinnable selection explain + TTS card and `Option/Alt` hover paragraph toggle | [See Demo](#3-webpage-bilingual-reading--everyday-micro-interactions) |
 | 🎬 **Dual Video Subtitles (Zero Extra Requests)** | Reuses captions already loaded by **YouTube & Netflix** without touching DRM playback; adds AI sentence segmentation, searchable click-to-seek transcript sidebar, and SRT export | [See Demo](#4-youtube--netflix-bilingual-subtitles) |
 | 🔌 **Free Built-in + Universal BYOK / Gateways** | Instant free Microsoft / Google / Chrome offline engines + **12 auto-detected languages**; plug in OpenRouter, DeepSeek, OpenAI, Claude, Gemini, **local Ollama (no key)**, or custom enterprise gateways with key-free JSON template sharing | [See Table](#5-universal-byok--custom-enterprise-gateways) |
 | 🔒 **Truly Open Source & Origin-Bound Vault** | MIT licensed, zero developer backend, zero telemetry; API keys live in an isolated extension-origin IndexedDB vault bound to their endpoint origin | [Security](#privacy--security) |
@@ -109,10 +109,9 @@ window.dispatchEvent(new CustomEvent('juxta:run', {
 
 - **Layout-Safe Modern Site Extraction**: Tuned for **X Articles, Substack, LessWrong, Product Hunt, Epoch AI, GitHub**, **CSS Grid cards**, and modern **SaaS dashboards** — skipping pill buttons, dropdown triggers, masked keys, code blocks, and framework DOM traps.
 - **Viewport-First Streaming + Instant Cache**: Translates visible paragraphs first while preserving inline `<code>`, `<kbd>`, math, and clickable links; persistent IndexedDB cache renders repeat visits in `< 100 ms`.
-- **Upgraded Everyday Trio**:
-  - **Selection Translate & Explain**: Draggable, resizable, pinnable floating card with expandable source text.
+- **Upgraded Everyday Micro-Interactions**:
+  - **Selection Translate, Explain & Speak**: Draggable, resizable, pinnable floating card with expandable source text and zero-latency browser TTS playback.
   - **Hover Paragraph Toggle**: Hold `Option / Alt` and hover any paragraph to translate on demand.
-  - **Input-Box Translation**: Press `Option / Alt + T` (optional triple-Space) inside any input to translate drafts in place with 1-click undo.
 - **12 Target Languages Ready Out of the Box**: Simplified & Traditional Chinese, English, Japanese, Korean, Spanish, French, German, Brazilian Portuguese, Russian, Italian, and Arabic — auto-detected from your browser locale with a lightweight first-run welcome tryout.
 
 ---

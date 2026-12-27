@@ -634,4 +634,101 @@ describe('streamChatCompletion retries', () => {
     // Must not retry the vision-unsupported 400 as a sampling-param error
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it('parses cached prompt tokens across OpenAI, DeepSeek, Anthropic, and Gemini without double-counting and falls back if stream_options is rejected', async () => {
+    const oa = parseSseChunk(
+      protocolFor({ apiFormat: 'openai' } as ProviderProfile),
+      'data: {"choices":[{"delta":{"content":"ok"}}],"usage":{"prompt_tokens":1000,"completion_tokens":200,"total_tokens":1200,"prompt_tokens_details":{"cached_tokens":750}}}\n',
+    );
+    expect(oa.usage).toEqual({
+      promptTokens: 1000,
+      cachedPromptTokens: 750,
+      completionTokens: 200,
+      totalTokens: 1200,
+    });
+
+    const ds = parseSseChunk(
+      protocolFor({ apiFormat: 'openai' } as ProviderProfile),
+      'data: {"choices":[],"usage":{"prompt_tokens":600,"completion_tokens":150,"prompt_cache_hit_tokens":512,"prompt_cache_miss_tokens":88}}\n',
+    );
+    expect(ds.usage).toEqual({
+      promptTokens: 600,
+      cachedPromptTokens: 512,
+      completionTokens: 150,
+      totalTokens: 750,
+    });
+
+    const ant = parseSseChunk(
+      protocolFor({ apiFormat: 'anthropic' } as ProviderProfile),
+      [
+        'data: {"type":"message_start","message":{"usage":{"input_tokens":100,"cache_creation_input_tokens":50,"cache_read_input_tokens":850,"output_tokens":1}}}',
+        'data: {"type":"message_delta","usage":{"output_tokens":120}}',
+        'data: {"type":"message_stop"}',
+        '',
+      ].join('\n'),
+    );
+    expect(ant.usage).toEqual({
+      promptTokens: 1000,
+      cachedPromptTokens: 850,
+      completionTokens: 120,
+      totalTokens: 1120,
+    });
+
+    // Multi-chunk Gemini SSE repeats cumulative usageMetadata on every chunk — must replace, not sum!
+    const gem = parseSseChunk(
+      protocolFor({ apiFormat: 'gemini' } as ProviderProfile),
+      [
+        'data: {"candidates":[{"content":{"parts":[{"text":"A"}]}}],"usageMetadata":{"promptTokenCount":500,"cachedContentTokenCount":400,"candidatesTokenCount":10,"totalTokenCount":510}}',
+        'data: {"candidates":[{"content":{"parts":[{"text":"B"}]}}],"usageMetadata":{"promptTokenCount":500,"cachedContentTokenCount":400,"candidatesTokenCount":28,"totalTokenCount":528}}',
+        '',
+      ].join('\n'),
+    );
+    expect(gem.usage).toEqual({
+      promptTokens: 500,
+      cachedPromptTokens: 400,
+      completionTokens: 28,
+      totalTokens: 528,
+    });
+
+    // Custom gateway rejecting `stream_options` retries once without `stream_options`
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ error: { message: 'Extra inputs are not permitted: stream_options' } }),
+          { status: 400, headers: { 'content-type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '重试成功' } }],
+            usage: { prompt_tokens: 40, completion_tokens: 10, total_tokens: 50 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    let out = '';
+    await streamChatCompletion({
+      profile: {
+        id: 'gw',
+        name: 'StrictGW',
+        baseUrl: 'https://gw.example.com/v1',
+        apiKey: 'sk-gw',
+        model: 'custom-model',
+      },
+      messages: [{ role: 'user', content: 'hello' }],
+      onDelta: (d) => {
+        out += d;
+      },
+    });
+    expect(out).toBe('重试成功');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const firstPayload = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    const secondPayload = JSON.parse(String(fetchMock.mock.calls[1][1].body));
+    expect(firstPayload.stream_options).toEqual({ include_usage: true });
+    expect(secondPayload.stream_options).toBeUndefined();
+  });
 });

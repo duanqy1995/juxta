@@ -1,5 +1,8 @@
+import { encodeMonoPcm16Wav, uint8ToBase64 } from '@/lib/asr/wav';
+import { resolveAsrConfig, transcribeAudioWav } from '@/lib/asr/client';
 import { AbortedError, SafeUserError, sanitizeErrorForPage, throwIfAborted } from '@/lib/http';
 import { t } from '@/lib/i18n';
+import { ensureOffscreenDocument } from '@/lib/offscreen-host';
 import {
   fetchProviderModels,
   isVisionUnsupportedError,
@@ -98,6 +101,7 @@ const MAX_SEGMENT_CHARS = 16_000;
 const MAX_HOOK_TEXT_CHARS = 24_000;
 const MAX_HOOK_PROMPT_CHARS = 4_000;
 const MAX_MISSING_RETRIES = 3;
+const MAX_ASR_WAV_BASE64_CHARS = 1_500_000;
 
 function safePostMessage(port: chrome.runtime.Port, event: StreamPortEvent): void {
   try {
@@ -151,7 +155,7 @@ async function loadSettingsWithSecrets(): Promise<UserSettings> {
 
   const { redacted, hadInlineSecrets } = stripSecretsFromSettings(settings);
   if (hadInlineSecrets) {
-    secrets = bindSecrets(settings.profiles, secrets);
+    secrets = bindSecrets(settings.profiles, secrets, settings.asr);
     await saveSecrets(secrets);
     await chrome.storage.local.set({ [SETTINGS_STORAGE_KEY]: redacted }).catch(() => {});
     return hydrateSettings(redacted, secrets);
@@ -163,7 +167,7 @@ async function loadSettingsWithSecrets(): Promise<UserSettings> {
 async function saveFullSettingsFromOptions(incoming: UserSettings): Promise<void> {
   const normalized = normalizeSettings(incoming);
   const existing = await loadSecrets();
-  const nextSecrets = bindSecrets(normalized.profiles, existing);
+  const nextSecrets = bindSecrets(normalized.profiles, existing, normalized.asr);
   await saveSecrets(nextSecrets);
   await saveSettings(normalized);
 }
@@ -305,6 +309,7 @@ const runBatchTranslation: BatchTranslator = async ({
 const freeEngines = createFreeEngineClient();
 const globalUsageStore = createGlobalUsageStore();
 const auxiliaryLlmSemaphore = new PrioritySemaphore(4);
+const asrSemaphore = new PrioritySemaphore(2);
 
 const translationRouter = createTranslationRouter({
   cache: new TieredTranslationCache(
@@ -377,6 +382,34 @@ export default defineBackground(() => {
   });
 
   const lastOpenOptionsByTab = new Map<number, number>();
+  let activeTabAsrTabId: number | null = null;
+  let activeTabAsrLastHint = '';
+
+  const stopTabAsrSession = async (notifyTab = true) => {
+    const prevTabId = activeTabAsrTabId;
+    activeTabAsrTabId = null;
+    activeTabAsrLastHint = '';
+    if (!import.meta.env.FIREFOX) {
+      await chrome.runtime
+        .sendMessage({
+          target: 'offscreen',
+          type: 'OFFSCREEN_STOP_TAB_ASR',
+          tabId: prevTabId ?? undefined,
+        })
+        .catch(() => {});
+    }
+    if (notifyTab && prevTabId !== null) {
+      chrome.tabs
+        .sendMessage(prevTabId, { type: 'TAB_ASR_STATE_CHANGED', active: false })
+        .catch(() => {});
+    }
+  };
+
+  chrome.tabs.onRemoved?.addListener((tabId) => {
+    if (activeTabAsrTabId === tabId) {
+      void stopTabAsrSession(false);
+    }
+  });
 
   chrome.runtime.onConnect.addListener((port) => {
     if (port.name !== STREAM_PORT_NAME) return;
@@ -521,7 +554,11 @@ export default defineBackground(() => {
               engineLabel: getEngineLabel(engine),
               isFreeEngine: engine.kind === 'free',
             };
-            globalUsageStore.record(usage);
+            globalUsageStore.record(usage, {
+              eventId: `batch:${msg.requestId}`,
+              scene,
+              modelLabel: usage.engineLabel,
+            });
             safePostMessage(port, {
               type: 'BATCH_DONE',
               requestId: msg.requestId,
@@ -572,7 +609,11 @@ export default defineBackground(() => {
               engineLabel: getEngineLabel(engine),
               isFreeEngine: false,
             };
-            globalUsageStore.record(annotatedUsage);
+            globalUsageStore.record(annotatedUsage, {
+              eventId: `seg:${msg.requestId}`,
+              scene: 'subtitle',
+              modelLabel: annotatedUsage.engineLabel,
+            });
             if (!signal.aborted) {
               safePostMessage(port, {
                 type: 'SEGMENT_DONE',
@@ -658,12 +699,19 @@ export default defineBackground(() => {
               ),
               signal,
               onUsage(u) {
-                globalUsageStore.record({
-                  ...u,
-                  requests: 1,
-                  engineLabel: llmLabel,
-                  isFreeEngine: false,
-                });
+                globalUsageStore.record(
+                  {
+                    ...u,
+                    requests: 1,
+                    engineLabel: llmLabel,
+                    isFreeEngine: false,
+                  },
+                  {
+                    eventId: `text:${msg.requestId}`,
+                    scene: 'explain',
+                    modelLabel: llmLabel,
+                  },
+                );
               },
               onDelta(delta) {
                 safePostMessage(port, {
@@ -744,12 +792,19 @@ export default defineBackground(() => {
               ),
               signal,
               onUsage(u) {
-                globalUsageStore.record({
-                  ...u,
-                  requests: 1,
-                  engineLabel: llmLabel,
-                  isFreeEngine: false,
-                });
+                globalUsageStore.record(
+                  {
+                    ...u,
+                    requests: 1,
+                    engineLabel: llmLabel,
+                    isFreeEngine: false,
+                  },
+                  {
+                    eventId: `img:${msg.requestId}`,
+                    scene: 'image',
+                    modelLabel: llmLabel,
+                  },
+                );
               },
               onDelta(delta) {
                 safePostMessage(port, {
@@ -836,12 +891,19 @@ export default defineBackground(() => {
                 ),
                 signal,
                 onUsage(u) {
-                  globalUsageStore.record({
-                    ...u,
-                    requests: 1,
-                    engineLabel: llmLabel,
-                    isFreeEngine: false,
-                  });
+                  globalUsageStore.record(
+                    {
+                      ...u,
+                      requests: 1,
+                      engineLabel: llmLabel,
+                      isFreeEngine: false,
+                    },
+                    {
+                      eventId: `img:${msg.requestId}`,
+                      scene: 'image',
+                      modelLabel: llmLabel,
+                    },
+                  );
                 },
                 onDelta(delta) {
                   streamedAny = true;
@@ -925,12 +987,19 @@ export default defineBackground(() => {
               temperature: resolveDefaultTemperature(llmProfile, 'explain'),
               signal,
               onUsage(u) {
-                globalUsageStore.record({
-                  ...u,
-                  requests: 1,
-                  engineLabel: llmLabel,
-                  isFreeEngine: false,
-                });
+                globalUsageStore.record(
+                  {
+                    ...u,
+                    requests: 1,
+                    engineLabel: llmLabel,
+                    isFreeEngine: false,
+                  },
+                  {
+                    eventId: `hook:${msg.requestId}`,
+                    scene: 'hook',
+                    modelLabel: llmLabel,
+                  },
+                );
               },
               onDelta(delta) {
                 safePostMessage(port, {
@@ -957,6 +1026,83 @@ export default defineBackground(() => {
   });
 
   chrome.runtime.onMessage.addListener((rawMessage: unknown, sender, sendResponse) => {
+    const rawObj = rawMessage as {
+      type?: string;
+      tabId?: number;
+      wavBase64?: string;
+      startMs?: number;
+      endMs?: number;
+    };
+
+    if (
+      rawObj?.type === 'OFFSCREEN_TAB_AUDIO_CHUNK' &&
+      sender.id === chrome.runtime.id &&
+      !sender.tab
+    ) {
+      const tabId = Number(rawObj.tabId);
+      const wavBase64 = typeof rawObj.wavBase64 === 'string' ? rawObj.wavBase64 : '';
+      const startMs = Number(rawObj.startMs) || 0;
+      const endMs = Math.max(startMs + 300, Number(rawObj.endMs) || startMs + 2000);
+      if (!tabId || activeTabAsrTabId !== tabId || !wavBase64 || wavBase64.length > MAX_ASR_WAV_BASE64_CHARS) {
+        return false;
+      }
+      (async () => {
+        const ac = new AbortController();
+        const release = await asrSemaphore.acquire(2, ac.signal);
+        try {
+          const settings = await loadSettingsWithSecrets();
+          const res = await transcribeAudioWav({
+            wavBase64,
+            settings,
+            promptHint: activeTabAsrLastHint,
+            signal: ac.signal,
+          });
+          if (res.text && activeTabAsrTabId === tabId) {
+            activeTabAsrLastHint = res.text;
+            await chrome.tabs
+              .sendMessage(tabId, {
+                type: 'INGEST_TAB_ASR_CUE',
+                text: res.text,
+                startMs,
+                endMs,
+                label: res.label,
+              })
+              .catch(() => {});
+          }
+        } catch (err) {
+          if (activeTabAsrTabId === tabId) {
+            await chrome.tabs
+              .sendMessage(tabId, {
+                type: 'TAB_ASR_STATE_CHANGED',
+                active: false,
+                error: sanitizeErrorForPage(err),
+              })
+              .catch(() => {});
+            await stopTabAsrSession(false);
+          }
+        } finally {
+          release();
+        }
+      })();
+      return false;
+    }
+
+    if (
+      rawObj?.type === 'OFFSCREEN_TAB_ASR_STOPPED' &&
+      sender.id === chrome.runtime.id &&
+      !sender.tab
+    ) {
+      if (activeTabAsrTabId !== null) {
+        const prev = activeTabAsrTabId;
+        activeTabAsrTabId = null;
+        activeTabAsrLastHint = '';
+        chrome.tabs
+          .sendMessage(prev, { type: 'TAB_ASR_STATE_CHANGED', active: false })
+          .catch(() => {});
+      }
+      return false;
+    }
+
     const msg = rawMessage as BackgroundRequest;
     if (!msg || typeof msg !== 'object') return false;
 
@@ -1042,6 +1188,50 @@ export default defineBackground(() => {
       return true;
     }
 
+    if (msg.type === 'TRANSCRIBE_AUDIO_CHUNK') {
+      if (sender.id !== chrome.runtime.id) return false;
+      const wavBase64 = typeof msg.wavBase64 === 'string' ? msg.wavBase64.trim() : '';
+      if (!wavBase64 || wavBase64.length > MAX_ASR_WAV_BASE64_CHARS) {
+        sendResponse({ ok: false, error: t('error.page.tooLarge') });
+        return false;
+      }
+      const promptHint =
+        typeof msg.promptHint === 'string' ? msg.promptHint.slice(-240) : undefined;
+      const host = extractSenderHostname(sender.url);
+
+      (async () => {
+        const settings = await loadSettingsWithSecrets();
+        if (host && getSitePolicy(settings, host) === 'never') {
+          sendResponse({ ok: false, error: t('error.cancelled') });
+          return;
+        }
+        if (!resolveAsrConfig(settings)) {
+          sendResponse({
+            ok: false,
+            error: t('error.noAsrProvider'),
+            errorCode: 'NO_ASR_PROVIDER',
+          });
+          return;
+        }
+        const ac = new AbortController();
+        const release = await asrSemaphore.acquire(2, ac.signal);
+        try {
+          const result = await transcribeAudioWav({
+            wavBase64,
+            settings,
+            promptHint,
+            signal: ac.signal,
+          });
+          sendResponse({ ok: true, text: result.text, label: result.label });
+        } finally {
+          release();
+        }
+      })().catch((err) => {
+        sendResponse({ ok: false, error: sanitizeErrorForPage(err) });
+      });
+      return true;
+    }
+
     if (msg.type === 'VIDEO_CACHE_GET') {
       if (sender.id !== chrome.runtime.id || (sender.tab && !isSubtitleVideoSender(sender.url))) {
         sendResponse(null);
@@ -1072,6 +1262,54 @@ export default defineBackground(() => {
     if (EXTENSION_PAGE_REQUESTS.has(msg.type) && !isExtensionPageSender(sender)) {
       sendResponse({ ok: false, error: t('error.unauthorized') });
       return false;
+    }
+
+    if (msg.type === 'GET_TAB_CAPTURE_ASR_STATUS') {
+      sendResponse({ active: activeTabAsrTabId === msg.tabId });
+      return false;
+    }
+
+    if (msg.type === 'STOP_TAB_CAPTURE_ASR') {
+      stopTabAsrSession(true)
+        .then(() => sendResponse({ ok: true }))
+        .catch(() => sendResponse({ ok: false }));
+      return true;
+    }
+
+    if (msg.type === 'START_TAB_CAPTURE_ASR') {
+      const tabId = Number(msg.tabId);
+      const streamId = typeof msg.streamId === 'string' ? msg.streamId.trim() : '';
+      if (!Number.isFinite(tabId) || tabId <= 0 || !streamId) {
+        sendResponse({ ok: false, error: 'Invalid tab streamId' });
+        return false;
+      }
+      (async () => {
+        const settings = await loadSettingsWithSecrets();
+        if (!resolveAsrConfig(settings)) {
+          sendResponse({ ok: false, error: t('error.noAsrProvider') });
+          return;
+        }
+        await ensureOffscreenDocument();
+        const res = (await chrome.runtime.sendMessage({
+          target: 'offscreen',
+          type: 'OFFSCREEN_START_TAB_ASR',
+          tabId,
+          streamId,
+        })) as { ok?: boolean; error?: string } | undefined;
+        if (!res?.ok) {
+          sendResponse({ ok: false, error: res?.error || 'Failed to start tab audio capture' });
+          return;
+        }
+        activeTabAsrTabId = tabId;
+        activeTabAsrLastHint = '';
+        await chrome.tabs
+          .sendMessage(tabId, { type: 'TAB_ASR_STATE_CHANGED', active: true })
+          .catch(() => {});
+        sendResponse({ ok: true });
+      })().catch((err) => {
+        sendResponse({ ok: false, error: sanitizeErrorForPage(err) });
+      });
+      return true;
     }
 
     if (msg.type === 'GET_GLOBAL_USAGE') {
@@ -1116,6 +1354,40 @@ export default defineBackground(() => {
           sendResponse({
             ok: false,
             latencyMs: 0,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      return true;
+    }
+
+    if (msg.type === 'TEST_ASR_CONNECTION') {
+      const started = Date.now();
+      loadSecrets()
+        .then(async (secrets) => {
+          const hydrated = hydrateSettings(normalizeSettings(msg.settings), secrets);
+          const cfg = resolveAsrConfig(hydrated);
+          if (!cfg) {
+            throw new SafeUserError(t('error.noAsrProvider'));
+          }
+          // Send a 0.35s clean silent 16 kHz mono WAV clip to verify auth & endpoint reachability
+          const silentWav = uint8ToBase64(encodeMonoPcm16Wav(new Float32Array(5600), 16000));
+          const ac = new AbortController();
+          const out = await transcribeAudioWav({
+            wavBase64: silentWav,
+            settings: hydrated,
+            signal: ac.signal,
+          });
+          return {
+            ok: true as const,
+            latencyMs: Date.now() - started,
+            reply: out.label,
+          };
+        })
+        .then((res) => sendResponse(res))
+        .catch((err) =>
+          sendResponse({
+            ok: false,
+            latencyMs: Date.now() - started,
             error: err instanceof Error ? err.message : String(err),
           }),
         );

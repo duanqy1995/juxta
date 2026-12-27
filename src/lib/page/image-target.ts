@@ -11,6 +11,14 @@ const MAX_CAPTURE_SIDE = 1536;
 const DECORATIVE_HINT_RE =
   /(?:^|[-_/\s])(avatar|profile[-_]?pic|user[-_]?icon|emoji|favicon|sprite|badge|logo|icon)(?:$|[-_/\s.])/i;
 const GENERIC_ALT_RE = /^(?:image|img|photo|picture|pic|figure|untitled|screenshot|[\w-]+\.(?:png|jpe?g|webp|gif|svg))$/i;
+const CLOSE_CONTROL_HINT_RE =
+  /(?:^|[-_/\s])(close(?!-?up)|dismiss|cancel|exit|quit|btn[-_]?close|icon[-_]?close|modal[-_]?close|dialog[-_]?close|lightbox[-_]?close|viewer[-_]?close)(?:$|[-_/\s])/i;
+const CLOSE_LABEL_RE = /^(?:close|dismiss|cancel|exit|关闭|取消|退出|收起)\b|(?:close|关闭)\s*(?:modal|dialog|window|preview|image|viewer|panel|tab|弹窗|窗口|大图|预览)?$/i;
+const CLOSE_GLYPH_RE = /^[×✕✖✗✘xX]$/;
+const MODAL_CONTAINER_SELECTOR =
+  'dialog, [role="dialog"], [aria-modal="true"], [class*="modal" i], [class*="lightbox" i], [class*="viewer" i], [class*="overlay" i], [class*="preview" i], [class*="popup" i], [class*="drawer" i]';
+const OVERLAY_CONTROL_SELECTOR =
+  'button, [role="button"], input, select, textarea, summary, [data-juxta-hook], #juxta-floating-root, a[href], [aria-label], [title], [class*="close" i]';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CHROME_EXCLUSION_SELECTOR =
   'nav, header, footer, [data-juxta-ui], [role="navigation"], [role="banner"], [aria-hidden="true"]';
@@ -143,6 +151,320 @@ function isPointInElement(el: Element, x: number, y: number): boolean {
   return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 }
 
+interface BoxRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+function boxesOverlap(a: BoxRect, b: BoxRect): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function expandBox(b: BoxRect, pad: number): BoxRect {
+  return {
+    left: b.left - pad,
+    top: b.top - pad,
+    right: b.right + pad,
+    bottom: b.bottom + pad,
+  };
+}
+
+export function isCloseLikeControl(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  if (r.width > 140 || r.height > 96) return false;
+
+  const cls = typeof el.getAttribute('class') === 'string' ? (el.getAttribute('class') ?? '') : '';
+  const id = el.id || '';
+  const testId = el.getAttribute('data-testid') ?? el.getAttribute('data-action') ?? '';
+  if (CLOSE_CONTROL_HINT_RE.test(`${cls} ${id} ${testId}`)) return true;
+
+  const label = `${el.getAttribute('aria-label') ?? ''} ${el.getAttribute('title') ?? ''}`.trim();
+  if (label && CLOSE_LABEL_RE.test(label)) return true;
+
+  const tag = el.tagName.toUpperCase();
+  if (tag === 'BUTTON' || tag === 'A' || el.getAttribute('role') === 'button') {
+    const txt = (el.textContent ?? '').trim();
+    if (txt && CLOSE_GLYPH_RE.test(txt)) return true;
+  }
+  return false;
+}
+
+function containsEligibleGraphic(container: Element): boolean {
+  if (container instanceof HTMLImageElement) return isEligibleContentImage(container);
+  if (container instanceof SVGSVGElement) return isEligibleContentSvg(container);
+  if (container instanceof HTMLElement && container.tagName.toUpperCase() === 'FIGURE') {
+    if (isEligibleContentFigure(container)) return true;
+  }
+  for (const img of container.querySelectorAll('img')) {
+    if (isEligibleContentImage(img)) return true;
+  }
+  for (const svg of container.querySelectorAll('svg')) {
+    if (svg instanceof SVGSVGElement && isEligibleContentSvg(svg)) return true;
+  }
+  return false;
+}
+
+/**
+ * Returns true if the hovered DOM node belongs to an overlaid interactive button / close `[×]` control
+ * (excluding `<a href="full.png"><img /></a>` wrappers that contain the image itself).
+ */
+export function isPointerOnOverlayControl(target: Element): boolean {
+  if (target.closest('[data-juxta-ui], [data-juxta-hook], #juxta-floating-root')) return true;
+  const ctrl = target.closest(
+    'button, [role="button"], input, select, textarea, summary, a[href], [aria-label], [title], [class*="close" i]',
+  );
+  if (!ctrl) return false;
+  if (containsEligibleGraphic(ctrl)) return false;
+
+  const tag = ctrl.tagName.toUpperCase();
+  if (
+    tag === 'BUTTON' ||
+    tag === 'INPUT' ||
+    tag === 'SELECT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SUMMARY' ||
+    ctrl.getAttribute('role') === 'button'
+  ) {
+    return true;
+  }
+  if (isCloseLikeControl(ctrl)) return true;
+
+  if (tag === 'A') {
+    // Allow diagram stage anchors inside hybrid `<figure>` (e.g. Anthropic Fig 1), block compact overlay links
+    if (ctrl.closest('figure') && !isCloseLikeControl(ctrl)) return false;
+    return true;
+  }
+  return false;
+}
+
+function isElementVisiblyShown(el: Element): BoxRect | null {
+  if (!el.isConnected) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return null;
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    const st = window.getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.08) {
+      return null;
+    }
+  }
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+}
+
+function detectStickyTopBarBottom(
+  target: Element,
+  viewport: { width: number; height: number },
+  ignoreHost?: Element | null,
+): number {
+  let safeTop = 8;
+  if (typeof document === 'undefined' || typeof document.elementsFromPoint !== 'function') {
+    return safeTop;
+  }
+  try {
+    const probeX = Math.round(Math.min(Math.max(viewport.width * 0.5, 24), viewport.width - 24));
+    const hits = document.elementsFromPoint(probeX, 16);
+    for (const hit of hits) {
+      if (hit === target || hit.contains(target) || target.contains(hit)) break;
+      if (ignoreHost && (hit === ignoreHost || ignoreHost.contains(hit))) continue;
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        const st = window.getComputedStyle(hit);
+        if (st.position === 'fixed' || st.position === 'sticky') {
+          const r = hit.getBoundingClientRect();
+          if (r.top <= 8 && r.height >= 28 && r.height <= 120 && r.width >= viewport.width * 0.45) {
+            safeTop = Math.max(safeTop, Math.round(r.bottom) + 8);
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore in non-browser DOM mocks
+  }
+  return safeTop;
+}
+
+/**
+ * Compute an obstacle-free `(left, top)` viewport position for the `✦ 读图` badge:
+ * 1. Anchors to `bottom-left` by default so top-right / top-left `[×]` modal, window, and card
+ *    close buttons (including hover-mounted or Shadow DOM close buttons) are naturally avoided.
+ * 2. Scans nearby `[×]` / interactive controls and runs `elementsFromPoint` hit-testing, shifting
+ *    cleanly across `bottom-left -> bottom-right -> top-left -> shifted insets -> top-right`.
+ * 3. Returns `null` when the visible slice of the figure is too small or completely covered by controls.
+ */
+export function computeSafeImageBadgePosition(
+  target: Element,
+  badgeSize: { width: number; height: number },
+  viewport: { width: number; height: number },
+  ignoreHost?: Element | null,
+): { left: number; top: number } | null {
+  const rect = target.getBoundingClientRect();
+  if (
+    rect.bottom <= 0 ||
+    rect.top >= viewport.height ||
+    rect.right <= 0 ||
+    rect.left >= viewport.width
+  ) {
+    return null;
+  }
+
+  const safeTop = detectStickyTopBarBottom(target, viewport, ignoreHost);
+  const visLeft = Math.max(rect.left, 8);
+  const visTop = Math.max(rect.top, safeTop);
+  const visRight = Math.min(rect.right, viewport.width - 8);
+  const visBottom = Math.min(rect.bottom, viewport.height - 8);
+
+  const visW = visRight - visLeft;
+  const visH = visBottom - visTop;
+  if (visW < badgeSize.width + 20 || visH < badgeSize.height + 20) {
+    return null;
+  }
+
+  const imageSearchZone = expandBox(
+    { left: visLeft, top: visTop, right: visRight, bottom: visBottom },
+    24,
+  );
+  const obstacles: BoxRect[] = [];
+
+  const modalScope = target.closest(MODAL_CONTAINER_SELECTOR);
+  const localScope =
+    modalScope ?? target.parentElement?.parentElement ?? target.parentElement ?? document.body;
+  const scopes = new Set<Element>([localScope]);
+  if (document.body) scopes.add(document.body);
+
+  const seenControls = new Set<Element>();
+  for (const scope of scopes) {
+    const isBodyScope = scope === document.body && localScope !== document.body;
+    const selector = isBodyScope
+      ? '#juxta-floating-root, [data-juxta-hook], [aria-label*="close" i], [aria-label*="关闭"], [title*="close" i], [title*="关闭"], [class*="close" i], dialog button, [role="dialog"] button'
+      : OVERLAY_CONTROL_SELECTOR;
+    let nodes: NodeListOf<Element>;
+    try {
+      nodes = scope.querySelectorAll(selector);
+    } catch {
+      continue;
+    }
+
+    for (const ctrl of nodes) {
+      if (seenControls.has(ctrl)) continue;
+      seenControls.add(ctrl);
+      if (ctrl === target) continue;
+      if (ignoreHost && (ctrl === ignoreHost || ignoreHost.contains(ctrl))) continue;
+      if (ctrl.contains(target)) continue;
+
+      const closeLike = isCloseLikeControl(ctrl);
+      const isJuxtaUi =
+        ctrl.id === 'juxta-floating-root' || ctrl.hasAttribute('data-juxta-hook');
+
+      if (target.contains(ctrl)) {
+        const tag = ctrl.tagName.toUpperCase();
+        const isBtn = tag === 'BUTTON' || ctrl.getAttribute('role') === 'button';
+        if (!isBtn && !closeLike && !isJuxtaUi) continue;
+      } else {
+        const tag = ctrl.tagName.toUpperCase();
+        const isInteractive =
+          tag === 'BUTTON' ||
+          tag === 'INPUT' ||
+          tag === 'SELECT' ||
+          tag === 'SUMMARY' ||
+          ctrl.getAttribute('role') === 'button' ||
+          tag === 'A';
+        if (!isInteractive && !closeLike && !isJuxtaUi) continue;
+      }
+
+      const box = isElementVisiblyShown(ctrl);
+      if (!box) continue;
+      const w = box.right - box.left;
+      const h = box.bottom - box.top;
+      if (!isJuxtaUi && (w > 240 || h > 120)) continue;
+      if (!boxesOverlap(box, imageSearchZone)) continue;
+
+      obstacles.push(expandBox(box, closeLike ? 18 : 10));
+    }
+  }
+
+  // Reserve viewport top-right close zone whenever inside a modal/lightbox or near-fullscreen view
+  const isNearFullscreen =
+    rect.width >= viewport.width * 0.72 && rect.height >= viewport.height * 0.65;
+  if (modalScope || isNearFullscreen) {
+    obstacles.push({
+      left: viewport.width - 96,
+      top: 0,
+      right: viewport.width,
+      bottom: 84,
+    });
+  }
+
+  const hitsLiveOverlayControl = (cand: BoxRect): boolean => {
+    if (typeof document === 'undefined' || typeof document.elementsFromPoint !== 'function') {
+      return false;
+    }
+    const midY = Math.round((cand.top + cand.bottom) / 2);
+    const sampleXs = [
+      Math.round(cand.left + 8),
+      Math.round((cand.left + cand.right) / 2),
+      Math.round(cand.right - 8),
+    ];
+    for (const sx of sampleXs) {
+      let stack: Element[];
+      try {
+        stack = document.elementsFromPoint(sx, midY);
+      } catch {
+        return false;
+      }
+      for (const el of stack) {
+        if (el === target || target.contains(el)) break;
+        if (el.contains(target)) continue;
+        if (ignoreHost && (el === ignoreHost || ignoreHost.contains(el))) continue;
+        if (isPointerOnOverlayControl(el) || isCloseLikeControl(el)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const inset = 12;
+  const W = badgeSize.width;
+  const H = badgeSize.height;
+  const leftEdge = visLeft + inset;
+  const rightEdge = visRight - W - inset;
+  const topEdge = visTop + inset;
+  const bottomEdge = visBottom - H - inset;
+
+  const candidates: Array<{ left: number; top: number }> = [
+    { left: leftEdge, top: bottomEdge }, // 1. bottom-left (primary: away from all [×] close buttons)
+    { left: rightEdge, top: bottomEdge }, // 2. bottom-right
+    { left: leftEdge, top: topEdge }, // 3. top-left
+  ];
+  if (visW >= W + 96) {
+    candidates.push({ left: leftEdge + 56, top: bottomEdge }); // 4. bottom-left shifted past corner icon
+    candidates.push({ left: leftEdge + 56, top: topEdge }); // 5. top-left shifted past [×]/[←] icon
+  }
+  candidates.push({ left: rightEdge, top: topEdge }); // 6. top-right (last resort only if obstacle-free)
+
+  for (const pos of candidates) {
+    if (
+      pos.left < visLeft + 4 ||
+      pos.left + W > visRight - 4 ||
+      pos.top < visTop + 4 ||
+      pos.top + H > visBottom - 4
+    ) {
+      continue;
+    }
+    const candBox: BoxRect = {
+      left: pos.left,
+      top: pos.top,
+      right: pos.left + W,
+      bottom: pos.top + H,
+    };
+    if (obstacles.some((obs) => boxesOverlap(candBox, obs))) continue;
+    if (hitsLiveOverlayControl(candBox)) continue;
+    return { left: Math.round(pos.left), top: Math.round(pos.top) };
+  }
+
+  return null;
+}
+
 /**
  * Find an eligible `<img>`, inline `<svg>`, or hybrid HTML+SVG `<figure>` directly under the pointer.
  */
@@ -153,6 +475,7 @@ export function findImageUnderPointer(
 ): ExplainableImageTarget | null {
   if (!(target instanceof Element)) return null;
   if (target.closest('[data-juxta-ui]')) return null;
+  if (isPointerOnOverlayControl(target)) return null;
 
   if (target instanceof HTMLImageElement) {
     return isEligibleContentImage(target) ? target : null;

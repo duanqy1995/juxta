@@ -37,11 +37,31 @@ export default defineContentScript({
     });
     if (!controller) return;
 
-    chrome.runtime.onMessage.addListener((raw: unknown, sender) => {
+    chrome.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
       if (sender.id && sender.id !== chrome.runtime.id) return false;
       const msg = raw as TabMessage;
       if (msg?.type === 'SETTINGS_CHANGED') {
         controller.updateSettings(effective(msg.settings));
+        return false;
+      }
+      if (msg?.type === 'GET_PAGE_VIDEO_ASR_STATUS' && controller.getLiveAsrStatus) {
+        sendResponse(controller.getLiveAsrStatus());
+        return false;
+      }
+      if (msg?.type === 'TOGGLE_PAGE_VIDEO_ASR' && controller.toggleLiveAsr) {
+        controller
+          .toggleLiveAsr()
+          .then((res) => sendResponse(res))
+          .catch(() => sendResponse({ ok: false, active: false, reason: 'unsupported' }));
+        return true;
+      }
+      if (msg?.type === 'INGEST_TAB_ASR_CUE') {
+        controller.ingestExternalAsrCue?.(msg);
+        return false;
+      }
+      if (msg?.type === 'TAB_ASR_STATE_CHANGED') {
+        controller.setTabAsrActive?.(msg.active, msg.error);
+        return false;
       }
       return false;
     });

@@ -10,11 +10,11 @@ import {
 import type { ProviderProfile } from '@/types';
 
 describe('secret isolation & template transfer', () => {
-  it('defaults to empty profiles and triple-space disabled', () => {
+  it('defaults to empty profiles and follow ASR provider', () => {
     const base = createDefaultSettings();
     expect(base.profiles).toEqual([]);
     expect(base.activeProfileId).toBe('');
-    expect(base.inputTranslate.triggerByTripleSpace).toBe(false);
+    expect(base.asr.provider).toBe('follow');
   });
 
   it('strips plaintext API keys while preserving hasApiKey flag and hydrates back cleanly', () => {

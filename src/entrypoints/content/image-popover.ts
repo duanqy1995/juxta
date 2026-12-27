@@ -3,6 +3,7 @@ import { UI_FONT_STACK, mountShadowHost } from '@/entrypoints/content/shadow-ui'
 import { t } from '@/lib/i18n';
 import { sendToBackground } from '@/lib/messaging';
 import {
+  computeSafeImageBadgePosition,
   extractImageCaption,
   findImageUnderPointer,
   getImageTargetCacheKey,
@@ -171,29 +172,26 @@ export function createImagePopoverController(
     badgeHideTimer = window.setTimeout(() => {
       badgeHideTimer = null;
       hideBadge();
-    }, 280);
+    }, 360);
   };
 
   const positionBadgeOnImage = (target: ExplainableImageTarget) => {
     if (!badgeBtn) return;
-    const rect = target.getBoundingClientRect();
     const viewport = getViewport();
-    if (
-      rect.bottom < 0 ||
-      rect.top > viewport.height ||
-      rect.right < 0 ||
-      rect.left > viewport.width
-    ) {
+    const measuredW = badgeBtn.offsetWidth || 68;
+    const measuredH = badgeBtn.offsetHeight || 28;
+    const placed = computeSafeImageBadgePosition(
+      target,
+      { width: measuredW, height: measuredH },
+      viewport,
+      host,
+    );
+    if (!placed) {
       hideBadge();
       return;
     }
-    const badgeW = 68;
-    const badgeH = 28;
-    const rawLeft = Math.min(rect.right, viewport.width) - badgeW - 10;
-    const rawTop = Math.max(rect.top, 0) + 10;
-    const clamped = clampPopoverPosition(rawLeft, rawTop, badgeW, badgeH, viewport, 8);
-    badgeBtn.style.left = `${Math.round(clamped.left)}px`;
-    badgeBtn.style.top = `${Math.round(clamped.top)}px`;
+    badgeBtn.style.left = `${placed.left}px`;
+    badgeBtn.style.top = `${placed.top}px`;
     badgeBtn.classList.add('visible');
   };
 

@@ -13,6 +13,7 @@ import {
   type SelectionRect,
 } from '@/lib/page/popover-layout';
 import { createStreamClient } from '@/lib/stream-client';
+import { isSpeechSynthesisSupported, stopSpeaking, toggleSpeakText } from '@/lib/tts/speech';
 import {
   getEngineLabel,
   getEngineScopeKey,
@@ -112,6 +113,7 @@ export function createSelectionPopoverController(
   let status: 'idle' | 'streaming' | 'done' | 'error' | 'needKey' = 'idle';
   let errorText = '';
   let copied = false;
+  let speaking = false;
   let copyTimer: number | null = null;
 
   let sourceExpanded = false;
@@ -127,6 +129,7 @@ export function createSelectionPopoverController(
   let tabTranslateBtn: HTMLButtonElement | null = null;
   let tabExplainBtn: HTMLButtonElement | null = null;
   let pinBtn: HTMLButtonElement | null = null;
+  let speakBtn: HTMLButtonElement | null = null;
   let copyBtn: HTMLButtonElement | null = null;
   let sourceTextEl: HTMLDivElement | null = null;
   let sourceToggleBtn: HTMLButtonElement | null = null;
@@ -375,6 +378,20 @@ export function createSelectionPopoverController(
     const actions = document.createElement('div');
     actions.className = 'jx-actions';
 
+    speakBtn = document.createElement('button');
+    speakBtn.type = 'button';
+    speakBtn.className = 'jx-icon-btn';
+    speakBtn.title = t('tts.title');
+    speakBtn.textContent = t('tts.speak');
+    speakBtn.addEventListener('click', () => {
+      const textToRead = resultText.trim() || currentSnapshot?.text?.trim() || '';
+      if (!textToRead) return;
+      toggleSpeakText(textToRead, settings.targetLang, (active) => {
+        speaking = active;
+        renderCardContent();
+      });
+    });
+
     copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.className = 'jx-icon-btn';
@@ -413,7 +430,7 @@ export function createSelectionPopoverController(
     closeBtn.title = `${t('common.close')} (Esc)`;
     closeBtn.addEventListener('click', () => hide());
 
-    actions.append(copyBtn, pinBtn, closeBtn);
+    actions.append(speakBtn, copyBtn, pinBtn, closeBtn);
     header.append(tabs, actions);
 
     const sourceWrap = document.createElement('div');
@@ -493,6 +510,14 @@ export function createSelectionPopoverController(
     pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
     copyBtn.textContent = copied ? t('common.copied') : t('common.copy');
     copyBtn.style.visibility = resultText.trim() ? 'visible' : 'hidden';
+    if (speakBtn) {
+      const canSpeak =
+        isSpeechSynthesisSupported() &&
+        Boolean(resultText.trim() || currentSnapshot?.text?.trim());
+      speakBtn.style.display = canSpeak ? 'inline-flex' : 'none';
+      speakBtn.textContent = speaking ? t('tts.stop') : t('tts.speak');
+      speakBtn.classList.toggle('active', speaking);
+    }
 
     const modeEngine = getModeEngine(currentMode);
     footerModelEl.textContent = status === 'needKey' ? '' : getEngineLabel(modeEngine);
@@ -652,6 +677,8 @@ export function createSelectionPopoverController(
   };
 
   const hide = () => {
+    stopSpeaking();
+    speaking = false;
     cancelActiveRequest();
     stopPointerInteraction();
     if (repositionRaf !== null) {

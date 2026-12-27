@@ -207,11 +207,15 @@ export default defineContentScript({
       }
     });
 
+    let lastEmittedVideoId = '';
+
     const emitNavigate = () => {
       const vid = getMainVideoId();
-      if (lastCapturedPayload && lastCapturedPayload.videoId !== vid) {
+      if (!vid && !lastEmittedVideoId) return;
+      if (lastCapturedPayload && vid && lastCapturedPayload.videoId !== vid) {
         lastCapturedPayload = null;
       }
+      lastEmittedVideoId = vid;
       window.postMessage(
         {
           source: YT_INTERCEPTOR_SOURCE,
@@ -227,5 +231,15 @@ export default defineContentScript({
 
     window.addEventListener('yt-navigate-finish', emitNavigate);
     window.addEventListener('popstate', emitNavigate);
+    // Pathless `/embed/?enablejsapi=1` players (e.g. Google Search `#sv` video modal) load videos
+    // via JS API without changing `location.href` or firing `yt-navigate-finish`.
+    const checkDynamicVideoChange = () => {
+      const vid = getMainVideoId();
+      if (vid && vid !== lastEmittedVideoId) {
+        emitNavigate();
+      }
+    };
+    document.addEventListener('loadedmetadata', checkDynamicVideoChange, true);
+    window.setInterval(checkDynamicVideoChange, 1500);
   },
 });

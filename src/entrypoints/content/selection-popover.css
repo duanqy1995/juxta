@@ -120,6 +120,10 @@
   background: #e2e8f0;
   color: #0f172a;
 }
+.jx-icon-btn.active {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
 .jx-pin-btn {
   padding: 4px 6px;
 }

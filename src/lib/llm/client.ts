@@ -104,7 +104,16 @@ function rejectsSamplingParams(err: unknown): boolean {
   if (!(err instanceof HttpError) || err.status !== 400) return false;
   const detail = err.detail ?? '';
   if (/image_url|image|vision|multimodal|media_type|inline_?data/i.test(detail)) return false;
+  if (/stream_options|include_usage/i.test(detail)) return false;
   return /temperature|max_tokens|max_completion_tokens|unsupported/i.test(detail);
+}
+
+function rejectsStreamOptions(err: unknown): boolean {
+  if (!(err instanceof HttpError) || (err.status !== 400 && err.status !== 422)) return false;
+  const detail = err.detail ?? '';
+  return /stream_options|include_usage|extra inputs are not permitted|unrecognized request argument|unknown field/i.test(
+    detail,
+  );
 }
 
 export function isVisionUnsupportedError(err: unknown): boolean {
@@ -153,6 +162,7 @@ async function streamOnce(
   headers: Record<string, string>,
   options: StreamCompletionOptions,
   omitSamplingParams: boolean,
+  omitStreamUsage: boolean,
   onEmit: (delta: string) => void,
 ): Promise<TokenUsage | undefined> {
   const {
@@ -169,6 +179,7 @@ async function streamOnce(
     temperature,
     maxTokens: options.maxTokens,
     omitSamplingParams,
+    omitStreamUsage,
   });
 
   const controller = new AbortController();
@@ -267,16 +278,24 @@ export async function streamChatCompletion(options: StreamCompletionOptions): Pr
 
   let emittedText = '';
   let omitSamplingParams = false;
+  let omitStreamUsage = false;
   for (let attempt = 0; ; attempt++) {
     let emitted = false;
     try {
-      const usage = await streamOnce(url, headers, options, omitSamplingParams, (delta) => {
-        emitted = true;
-        emittedText += delta;
-        onDelta(delta);
-      });
+      const usage = await streamOnce(
+        url,
+        headers,
+        options,
+        omitSamplingParams,
+        omitStreamUsage,
+        (delta) => {
+          emitted = true;
+          emittedText += delta;
+          onDelta(delta);
+        },
+      );
       if (onUsage) {
-        const final = usage ?? {
+        const final: TokenUsage = usage ?? {
           promptTokens:
             estimateTextTokens(messages.map((m) => extractMessageText(m.content)).join('\n')) +
             countMessageImages(messages) * 600,
@@ -286,13 +305,22 @@ export async function streamChatCompletion(options: StreamCompletionOptions): Pr
         if (!usage) final.totalTokens = final.promptTokens + final.completionTokens;
         onUsage({
           ...final,
-          estimatedCostUsd: estimateCostUsd(profile, final.promptTokens, final.completionTokens),
+          estimatedCostUsd: estimateCostUsd(
+            profile,
+            final.promptTokens,
+            final.completionTokens,
+            final.cachedPromptTokens ?? 0,
+          ),
           estimated: !usage,
         });
       }
       return;
     } catch (err) {
       if (emitted || signal?.aborted) throw err;
+      if (!omitStreamUsage && rejectsStreamOptions(err)) {
+        omitStreamUsage = true;
+        continue;
+      }
       if (!omitSamplingParams && rejectsSamplingParams(err)) {
         omitSamplingParams = true;
         continue;
